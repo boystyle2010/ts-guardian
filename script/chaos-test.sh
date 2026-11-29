@@ -293,4 +293,59 @@ wait
 wait_until 20 "Active dọn sạch về còn đúng 1 worker" bash -c "[ \$(curl -sf http://127.0.0.1:${ACTIVE_PORT}/api/status | jq '.workers | length') -eq 1 ]"
 log_ok "Đã dọn sạch 15 worker đồng loạt, không rò rỉ zombie worker"
 
+# ==============================================================================
+# LEVEL 11: AUTO-DISCOVERY, LƯU SETTINGS UI & MÔ PHỎNG MẤT ĐIỆN TOÀN HỆ THỐNG
+# ==============================================================================
+log_step "LEVEL 11: Auto-Discovery + Lưu Token qua UI + Mất điện đột ngột & Khởi động lại"
+
+# 1. Tạo 1 container hoàn toàn KHÔNG có label tsguardian nào
+docker run -d --name app-discovered --network "$NET_NAME" alpine:3.21 sleep 3600 >/dev/null
+
+# 2. Kiểm tra API Auto-Discovery phát hiện được app-discovered
+wait_until 10 "API /api/discover phát hiện app-discovered" bash -c \
+  "curl -sf http://127.0.0.1:${ACTIVE_PORT}/api/discover | jq -e '.[] | select(.container_name==\"app-discovered\")' >/dev/null"
+log_ok "Auto-Discovery đã tự phát hiện container không nhãn 'app-discovered'"
+
+# 3. Lưu Token & Cài đặt trực tiếp qua UI API (không dùng .env)
+curl -sf -X POST "http://127.0.0.1:${ACTIVE_PORT}/api/settings" \
+  -H "Content-Type: application/json" \
+  -d '{"ts_authkey":"tskey-auth-chaos-persisted","cf_enabled":false}' >/dev/null
+
+# 4. Thêm app-discovered qua Dashboard (chế độ đơn giản)
+curl -sf -X POST "http://127.0.0.1:${ACTIVE_PORT}/api/containers" \
+  -H "Content-Type: application/json" \
+  -d '{"container_name":"app-discovered","name":"app-discovered","port":"80"}' >/dev/null
+
+wait_until 10 "Active nhận đủ 2 worker (app-normal + app-discovered)" bash -c \
+  "[ \$(curl -sf http://127.0.0.1:${ACTIVE_PORT}/api/status | jq '.workers | length') -eq 2 ]"
+log_ok "Đã lưu Token và kích hoạt 'app-discovered' trực tiếp từ Dashboard API"
+
+# 5. MÔ PHỎNG MẤT ĐIỆN ĐỘT NGỘT: giết cưỡng bức TẤT CẢ container cùng lúc (không graceful shutdown)
+docker kill -s SIGKILL tsg-chaos-1 tsg-chaos-2 app-normal app-discovered >/dev/null
+sleep 1
+
+# 6. MÔ PHỎNG CÓ ĐIỆN TRỞ LẠI: khởi động lại toàn bộ hệ thống
+docker start app-normal app-discovered tsg-chaos-1 tsg-chaos-2 >/dev/null
+
+wait_until 15 "tsg-chaos-1 hồi sinh sau mất điện" curl -sf "http://127.0.0.1:${PORT_1}/api/status"
+wait_until 15 "tsg-chaos-2 hồi sinh sau mất điện" curl -sf "http://127.0.0.1:${PORT_2}/api/status"
+wait_until 12 "Bầu chọn lại đúng 1 ACTIVE sau mất điện" get_active_node
+read -r REBOOT_ACTIVE REBOOT_PORT <<< "$(get_active_node)"
+
+# 7. Xác minh Token cài đặt vẫn còn nguyên sau mất điện
+HAS_KEY=$(curl -sf "http://127.0.0.1:${REBOOT_PORT}/api/settings" | jq -r '.has_ts_authkey')
+[ "$HAS_KEY" = "true" ] || log_fail "Mất TS_AUTHKEY trong config.json sau khi mất điện!"
+
+# 8. Xác minh cả container dùng Label lẫn container thêm từ UI đều tự phục hồi với IP mới
+wait_until 15 "Phục hồi đủ 2 worker sau mất điện" bash -c \
+  "[ \$(curl -sf http://127.0.0.1:${REBOOT_PORT}/api/status | jq '.workers | length') -eq 2 ]"
+
+curl -sf "http://127.0.0.1:${REBOOT_PORT}/api/status" | jq -e '
+  (.workers | map(.name) | index("app-normal") != null) and
+  (.workers | map(.name) | index("app-discovered") != null) and
+  ([.workers[].target_ip] | all(. != ""))
+' >/dev/null || log_fail "Worker sau khi mất điện phục hồi thiếu hoặc rỗng IP!"
+
+log_ok "Sau mất điện & khởi động lại: HA ổn định (${REBOOT_ACTIVE}), Token còn nguyên, cả 2 container (Label + UI) tự khôi phục đúng IP!"
+
 echo -e "\n🎉 TOÀN BỘ 10/10 KỊCH BẢN CHAOS TEST ĐÃ VƯỢT QUA THÀNH CÔNG!"
