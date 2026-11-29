@@ -1,7 +1,7 @@
 FROM golang:1.26-alpine AS builder
 WORKDIR /src
 COPY . .
-RUN go mod tidy && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/ts-guardian ./cmd/ts-guardian
+RUN go get google.golang.org/genproto@latest && go mod tidy && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /out/ts-guardian ./cmd/ts-guardian
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates wget
