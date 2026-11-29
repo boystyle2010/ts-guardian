@@ -27,6 +27,7 @@ jobs:
 
       - name: Vet & Test
         run: |
+          go mod tidy
           go vet ./...
           go test -v -race ./...
 
