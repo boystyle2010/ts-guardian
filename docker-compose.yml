@@ -1,0 +1,79 @@
+services:
+  ts-guardian-1:
+    image: ghcr.io/boystyle2010/ts-guardian:latest
+    container_name: ts-guardian-1
+    restart: unless-stopped
+    stop_grace_period: 15s
+    environment:
+      - NODE_ID=guardian-1
+      - INSTANCE_ID=${INSTANCE_ID:-core}
+      - TS_AUTHKEY=${TS_AUTHKEY}
+      - STATE_DIR=/data/state
+      - HA_TTL=${HA_TTL:-6s}
+      - HA_RENEW_INTERVAL=${HA_RENEW_INTERVAL:-2s}
+      - DASHBOARD_ADDR=:8081
+      - CF_API_TOKEN=${CF_API_TOKEN:-}
+      - CF_ACCOUNT_ID=${CF_ACCOUNT_ID:-}
+      - CF_TUNNEL_ID=${CF_TUNNEL_ID:-}
+      - CF_ZONE_ID=${CF_ZONE_ID:-}
+      - CF_DEFAULT_POLICY_ID=${CF_DEFAULT_POLICY_ID:-}
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - tsguardian_state:/data/state
+    networks:
+      - proxy-net
+
+  ts-guardian-2:
+    image: ghcr.io/boystyle2010/ts-guardian:latest
+    container_name: ts-guardian-2
+    restart: unless-stopped
+    stop_grace_period: 15s
+    environment:
+      - NODE_ID=guardian-2
+      - INSTANCE_ID=${INSTANCE_ID:-core}
+      - TS_AUTHKEY=${TS_AUTHKEY}
+      - STATE_DIR=/data/state
+      - HA_TTL=${HA_TTL:-6s}
+      - HA_RENEW_INTERVAL=${HA_RENEW_INTERVAL:-2s}
+      - DASHBOARD_ADDR=:8081
+      - CF_API_TOKEN=${CF_API_TOKEN:-}
+      - CF_ACCOUNT_ID=${CF_ACCOUNT_ID:-}
+      - CF_TUNNEL_ID=${CF_TUNNEL_ID:-}
+      - CF_ZONE_ID=${CF_ZONE_ID:-}
+      - CF_DEFAULT_POLICY_ID=${CF_DEFAULT_POLICY_ID:-}
+    ports:
+      - "127.0.0.1:8082:8081"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - tsguardian_state:/data/state
+    networks:
+      - proxy-net
+
+  # Container mẫu để kiểm thử toàn bộ tính năng (Tailscale + WhoIs SSO + Auto-sleep + Cloudflare)
+  demo-app:
+    image: traefik/whoami:latest
+    container_name: demo-app
+    restart: unless-stopped
+    labels:
+      - "tsguardian.enable=true"
+      - "tsguardian.name=demo-app"
+      - "tsguardian.port=80"
+      - "tsguardian.instance=core"
+      - "tsguardian.protocol=http"
+      - "tsguardian.auth.whois=true"
+      - "tsguardian.sleep.timeout=10m"
+      # Bỏ comment 3 dòng dưới nếu đã cấu hình Cloudflare trong .env
+      # - "tsguardian.cf.enable=true"
+      # - "tsguardian.cf.hostname=demo.tenmien.com"
+      # - "tsguardian.cf.access=true"
+    networks:
+      - proxy-net
+
+volumes:
+  tsguardian_state:
+
+networks:
+  proxy-net:
+    driver: bridge
