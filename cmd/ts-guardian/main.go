@@ -2,48 +2,69 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
 
 	"github.com/boystyle2010/ts-guardian/internal/docker"
 	"github.com/boystyle2010/ts-guardian/internal/proxy"
+	"github.com/boystyle2010/ts-guardian/internal/supervisor"
 )
 
 func main() {
 	mode := flag.String("mode", "supervisor", "Chế độ chạy: supervisor hoặc worker")
-	healthPort := flag.String("health-port", "8080", "Cổng kiểm tra sức khỏe nội bộ")
+	healthPort := flag.String("health-port", "8080", "Cổng nội bộ cho healthcheck và điều khiển worker")
 	flag.Parse()
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	if *mode == "worker" {
-		log.Println("Worker mode sẽ được kích hoạt ở Bước 3")
-		os.Exit(0)
+		runWorker(ctx)
+		return
 	}
 
+	runSupervisor(ctx, *healthPort)
+}
+
+func runWorker(ctx context.Context) {
+	rawCfg := os.Getenv("TSG_WORKER_CONFIG")
+	if rawCfg == "" {
+		log.Fatal("[Worker] Thiếu biến môi trường TSG_WORKER_CONFIG")
+	}
+	var cfg docker.ProxyConfig
+	if err := json.Unmarshal([]byte(rawCfg), &cfg); err != nil {
+		log.Fatalf("[Worker] Lỗi giải mã cấu hình: %v", err)
+	}
+
+	stateDir := os.Getenv("STATE_DIR")
+	if stateDir == "" {
+		stateDir = "/data/state"
+	}
+	authKey := os.Getenv("TS_AUTHKEY")
+	controlURL := os.Getenv("CONTROL_URL")
+
+	node, err := proxy.StartNode(ctx, cfg, stateDir, authKey, controlURL)
+	if err != nil {
+		log.Fatalf("[Worker:%s] Khởi chạy thất bại: %v", cfg.Name, err)
+	}
+	<-ctx.Done()
+	node.Stop()
+}
+
+func runSupervisor(ctx context.Context, healthPort string) {
 	instance := os.Getenv("INSTANCE_ID")
 	stateDir := os.Getenv("STATE_DIR")
 	if stateDir == "" {
 		stateDir = "/data/state"
 	}
 	authKey := os.Getenv("TS_AUTHKEY")
-
-	// Khởi chạy Healthcheck
-	go func() {
-		http.HandleFunc("/healthz", healthHandler)
-		addr := fmt.Sprintf(":%s", *healthPort)
-		log.Printf("Healthcheck lắng nghe tại %s/healthz", addr)
-		if err := http.ListenAndServe(addr, nil); err != nil {
-			log.Fatalf("Lỗi healthcheck server: %v", err)
-		}
-	}()
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
+	controlURL := fmt.Sprintf("http://127.0.0.1:%s", healthPort)
 
 	watcher, err := docker.NewWatcher(instance)
 	if err != nil {
@@ -51,51 +72,40 @@ func main() {
 	}
 	defer watcher.Close()
 
-	var mu sync.Mutex
-	nodes := make(map[string]*proxy.Node)
+	mgr := supervisor.NewManager(ctx, watcher, stateDir, authKey, controlURL)
 
-	startContainer := func(cfg docker.ProxyConfig) {
-		mu.Lock()
-		defer mu.Unlock()
-		if _, exists := nodes[cfg.ContainerID]; exists {
-			return
-		}
-		node, err := proxy.StartNode(ctx, cfg, stateDir, authKey)
-		if err != nil {
-			log.Printf("[Lỗi] Không thể khởi chạy proxy cho %s: %v", cfg.Name, err)
-			return
-		}
-		nodes[cfg.ContainerID] = node
+	// Mở máy chủ nội bộ (Healthcheck + API Wake/Sleep cho Worker)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", healthHandler)
+	mux.HandleFunc("/internal/wake", mgr.WakeHandler)
+	mux.HandleFunc("/internal/sleep", mgr.SleepHandler)
+
+	srv := &http.Server{
+		Addr:    "127.0.0.1:" + healthPort,
+		Handler: mux,
 	}
-
-	stopContainer := func(id string) {
-		mu.Lock()
-		defer mu.Unlock()
-		if node, exists := nodes[id]; exists {
-			node.Stop()
-			delete(nodes, id)
+	go func() {
+		log.Printf("Supervisor nội bộ lắng nghe tại http://127.0.0.1:%s", healthPort)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("Lỗi internal server: %v", err)
 		}
-	}
+	}()
 
-	// Quét các container đang chạy lúc khởi động
+	// Quét các container hiện có (bao gồm cả container đang ngủ đông)
 	active, err := watcher.ListActive(ctx)
 	if err != nil {
 		log.Printf("[Docker] Lỗi quét container ban đầu: %v", err)
 	}
 	for _, cfg := range active {
-		startContainer(cfg)
+		mgr.StartWorker(cfg)
 	}
 
-	log.Printf("ts-guardian đã sẵn sàng (instance=%q). Đang lắng nghe Docker events...", instance)
-	watcher.WatchEvents(ctx, startContainer, stopContainer)
+	log.Printf("ts-guardian Supervisor sẵn sàng (instance=%q). Đang lắng nghe Docker events...", instance)
+	watcher.WatchEvents(ctx, mgr.StartWorker, mgr.HandleStop)
 
-	// Dọn dẹp khi tắt container
-	mu.Lock()
-	for _, node := range nodes {
-		node.Stop()
-	}
-	mu.Unlock()
-	log.Println("Đã dừng ts-guardian an toàn.")
+	mgr.StopAll()
+	_ = srv.Close()
+	log.Println("Đã dừng ts-guardian Supervisor an toàn.")
 }
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {
