@@ -34,11 +34,49 @@ jobs:
 
       - name: Prepare Version & Update Changelog
         id: version
+        env:
+          RAW_VER: ${{ inputs.version }}
         run: |
+          set -e
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Tự động thêm chữ 'v' nếu bạn chỉ nhập số (vd: 1.0.0 -> v1.0.0)
-          RAW_VER="${{ inputs.version }}"
-          if [[ "$RAW_VER" == v* ]]; then
-            NEW_TAG="$RAW
+          # Xoa khoang trang thua va tu dong them chu 'v' neu can
+          CLEAN_VER=$(echo "$RAW_VER" | tr -d '[:space:]"')
+          if [[ "$CLEAN_VER" == v* ]]; then
+            NEW_TAG="$CLEAN_VER"
+          else
+            NEW_TAG="v${CLEAN_VER}"
+          fi
+
+          # Kiem tra tranh trung tag da ton tai
+          if git rev-parse "$NEW_TAG" >/dev/null 2>&1; then
+            echo "Error: Version ${NEW_TAG} already exists!"
+            exit 1
+          fi
+
+          echo "new_tag=${NEW_TAG}" >> "$GITHUB_OUTPUT"
+
+          # Gom lich su commit tu tag truoc den hien tai
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          DATE=$(date +'%Y-%m-%d')
+          if [ -z "$LAST_TAG" ]; then
+            COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges)
+          else
+            COMMITS=$(git log "${LAST_TAG}..HEAD" --pretty=format:"- %s (%h)" --no-merges)
+          fi
+
+          # Cap nhat dau file CHANGELOG.md
+          {
+            echo "## ${NEW_TAG} (${DATE})"
+            echo ""
+            echo "${COMMITS}"
+            echo ""
+            [ -f CHANGELOG.md ] && cat CHANGELOG.md
+          } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
+
+          git add CHANGELOG.md
+          git commit -m "chore(release): ${NEW_TAG} [skip ci]"
+          git tag -a "${NEW_TAG}" -m "Release ${NEW_TAG}"
+          git push origin main --follow-tags
+
