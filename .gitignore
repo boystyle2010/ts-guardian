@@ -1,0 +1,9 @@
+# Binaries
+ts-guardian
+*.exe
+*.out
+
+# State & local data
+data/
+state/
+.env
