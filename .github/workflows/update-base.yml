@@ -2,7 +2,7 @@ name: Auto Update Base Images
 
 on:
   schedule:
-    - cron: '0 2 * * 1' # Chạy lúc 2:00 sáng (UTC) thứ Hai hằng tuần
+    - cron: '0 2 * * *' # Chạy lúc 2:00 sáng (UTC) hàng ngày
   workflow_dispatch:
 
 permissions:
