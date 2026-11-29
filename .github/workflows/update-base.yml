@@ -32,7 +32,7 @@ jobs:
             fi
           }
 
-          update_image "golang:1.23-alpine"
+          update_image "golang:1.26-alpine"
           update_image "alpine:3.21"
 
           if ! git diff --quiet Dockerfile; then
