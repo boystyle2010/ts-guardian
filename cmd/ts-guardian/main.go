@@ -11,8 +11,8 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/your-username/ts-guardian/internal/docker"
-	"github.com/your-username/ts-guardian/internal/proxy"
+	"github.com/boystyle2010/ts-guardian/internal/docker"
+	"github.com/boystyle2010/ts-guardian/internal/proxy"
 )
 
 func main() {
