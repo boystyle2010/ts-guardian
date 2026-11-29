@@ -56,7 +56,7 @@ get_active_node() {
 
 cleanup() {
   echo -e "\n[Cleanup] Dọn dẹp môi trường chaos test..."
-  docker rm -f tsg-chaos-1 tsg-chaos-2 app-normal app-sleeper app-other-shard >/dev/null 2>&1 || true
+  docker rm -f tsg-chaos-1 tsg-chaos-2 app-normal app-sleeper app-other-shard app-discovered >/dev/null 2>&1 || true
   for i in $(seq 1 15); do
     docker rm -f "stress-app-${i}" >/dev/null 2>&1 || true
   done
