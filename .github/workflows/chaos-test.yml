@@ -1,0 +1,39 @@
+name: Chaos & Integration Tests
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'assets/**'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  chaos-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Build local Docker image for testing
+        run: |
+          docker build -t ts-guardian:chaos-test .
+
+      - name: Run 10-Level Chaos & Failover Suite
+        run: |
+          bash scripts/chaos-test.sh
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: |
+          echo "=== LOGS: tsg-chaos-1 ==="
+          docker logs --tail 100 tsg-chaos-1 2>&1 || true
+          echo "=== LOGS: tsg-chaos-2 ==="
+          docker logs --tail 100 tsg-chaos-2 2>&1 || true
