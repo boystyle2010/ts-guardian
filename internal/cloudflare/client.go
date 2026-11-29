@@ -80,6 +80,10 @@ func NewSyncer(cfg Config) *Syncer {
 		cfg.BaseURL = defaultBaseURL
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
+	// Tương thích ngược với unit test cũ nếu gọi NewSyncer mà có APIToken
+	if !cfg.Enabled && cfg.APIToken != "" && cfg.AccountID != "" && cfg.TunnelID != "" && cfg.ZoneID != "" {
+		cfg.Enabled = true
+	}
 	return &Syncer{
 		cfg:        cfg,
 		httpClient: &http.Client{Timeout: 15 * time.Second},
@@ -87,24 +91,51 @@ func NewSyncer(cfg Config) *Syncer {
 	}
 }
 
-// NewSyncerFromEnv đọc cấu hình Cloudflare từ biến môi trường
 func NewSyncerFromEnv() *Syncer {
+	token := strings.TrimSpace(os.Getenv("CF_API_TOKEN"))
+	acc := strings.TrimSpace(os.Getenv("CF_ACCOUNT_ID"))
+	tun := strings.TrimSpace(os.Getenv("CF_TUNNEL_ID"))
+	zone := strings.TrimSpace(os.Getenv("CF_ZONE_ID"))
 	cfg := Config{
-		APIToken:        strings.TrimSpace(os.Getenv("CF_API_TOKEN")),
-		AccountID:       strings.TrimSpace(os.Getenv("CF_ACCOUNT_ID")),
-		TunnelID:        strings.TrimSpace(os.Getenv("CF_TUNNEL_ID")),
-		ZoneID:          strings.TrimSpace(os.Getenv("CF_ZONE_ID")),
+		Enabled:         token != "" && acc != "" && tun != "" && zone != "",
+		APIToken:        token,
+		AccountID:       acc,
+		TunnelID:        tun,
+		ZoneID:          zone,
 		DefaultPolicyID: strings.TrimSpace(os.Getenv("CF_DEFAULT_POLICY_ID")),
 	}
 	return NewSyncer(cfg)
 }
 
+// UpdateConfig cập nhật token và trạng thái bật/tắt Cloudflare trực tiếp từ Dashboard
+func (s *Syncer) UpdateConfig(cfg Config) {
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	if cfg.BaseURL == "" {
+		cfg.BaseURL = s.cfg.BaseURL
+		if cfg.BaseURL == "" {
+			cfg.BaseURL = defaultBaseURL
+		}
+	}
+	s.cfg = cfg
+}
+
+func (s *Syncer) getConfig() Config {
+	s.cfgMu.RLock()
+	defer s.cfgMu.RUnlock()
+	return s.cfg
+}
+
 func (s *Syncer) Enabled() bool {
-	return s != nil &&
-		s.cfg.APIToken != "" &&
-		s.cfg.AccountID != "" &&
-		s.cfg.TunnelID != "" &&
-		s.cfg.ZoneID != ""
+	if s == nil {
+		return false
+	}
+	cfg := s.getConfig()
+	return cfg.Enabled &&
+		cfg.APIToken != "" &&
+		cfg.AccountID != "" &&
+		cfg.TunnelID != "" &&
+		cfg.ZoneID != ""
 }
 
 // SyncUp tạo/cập nhật Tunnel Ingress, DNS CNAME và Access App cho container
