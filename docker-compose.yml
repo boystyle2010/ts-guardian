@@ -1,3 +1,5 @@
+name: ts-guardian
+
 services:
   ts-guardian-1:
     image: ghcr.io/boystyle2010/ts-guardian:latest
@@ -18,12 +20,40 @@ services:
       - CF_ZONE_ID=${CF_ZONE_ID:-}
       - CF_DEFAULT_POLICY_ID=${CF_DEFAULT_POLICY_ID:-}
     ports:
-      - "127.0.0.1:8081:8081"
+      - target: 8081
+        published: "8081"
+        protocol: tcp
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - tsguardian_state:/data/state
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - type: volume
+        source: tsguardian_state
+        target: /data/state
     networks:
       - proxy-net
+    x-casaos:
+      envs:
+        - container: TS_AUTHKEY
+          description:
+            en_us: Reusable Tailscale Auth Key
+        - container: INSTANCE_ID
+          description:
+            en_us: Shard cluster identifier (default core)
+        - container: CF_API_TOKEN
+          description:
+            en_us: Optional Cloudflare API Token for Tunnel/DNS/Access sync
+      ports:
+        - container: "8081"
+          description:
+            en_us: TS-Guardian Web Dashboard (Node 1)
+      volumes:
+        - container: /var/run/docker.sock
+          description:
+            en_us: Docker socket for container discovery and auto-sleep
+        - container: /data/state
+          description:
+            en_us: Shared state volume for tsnet keys and HA lease
 
   ts-guardian-2:
     image: ghcr.io/boystyle2010/ts-guardian:latest
@@ -44,32 +74,23 @@ services:
       - CF_ZONE_ID=${CF_ZONE_ID:-}
       - CF_DEFAULT_POLICY_ID=${CF_DEFAULT_POLICY_ID:-}
     ports:
-      - "127.0.0.1:8082:8081"
+      - target: 8081
+        published: "8082"
+        protocol: tcp
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - tsguardian_state:/data/state
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - type: volume
+        source: tsguardian_state
+        target: /data/state
     networks:
       - proxy-net
-
-  # Container mẫu để kiểm thử toàn bộ tính năng (Tailscale + WhoIs SSO + Auto-sleep + Cloudflare)
-  demo-app:
-    image: traefik/whoami:latest
-    container_name: demo-app
-    restart: unless-stopped
-    labels:
-      - "tsguardian.enable=true"
-      - "tsguardian.name=demo-app"
-      - "tsguardian.port=80"
-      - "tsguardian.instance=core"
-      - "tsguardian.protocol=http"
-      - "tsguardian.auth.whois=true"
-      - "tsguardian.sleep.timeout=10m"
-      # Bỏ comment 3 dòng dưới nếu đã cấu hình Cloudflare trong .env
-      # - "tsguardian.cf.enable=true"
-      # - "tsguardian.cf.hostname=demo.tenmien.com"
-      # - "tsguardian.cf.access=true"
-    networks:
-      - proxy-net
+    x-casaos:
+      ports:
+        - container: "8081"
+          description:
+            en_us: TS-Guardian Web Dashboard (Node 2 - Standby)
 
 volumes:
   tsguardian_state:
@@ -77,3 +98,24 @@ volumes:
 networks:
   proxy-net:
     driver: bridge
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: ts-guardian-1
+  author: boystyle2010
+  developer: boystyle2010
+  category: Network
+  icon: https://raw.githubusercontent.com/boystyle2010/ts-guardian/main/assets/icon.svg
+  index: /
+  port_map: "8081"
+  scheme: http
+  tagline:
+    en_us: High-availability Docker proxy for Tailscale & Cloudflare
+    vi_vn: Docker proxy dự phòng nóng cho Tailscale & Cloudflare
+  description:
+    en_us: Fault-isolated Active-Passive HA Docker proxy with embedded Tailscale tsnet, WhoIs SSO, Auto-Sleep, and automated Cloudflare Tunnel/DNS/Access sync.
+    vi_vn: Docker proxy cô lập lỗi Active-Passive HA tích hợp Tailscale tsnet, WhoIs SSO, tự ngủ đông và đồng bộ Cloudflare Tunnel/DNS/Access tự động.
+  title:
+    en_us: TS-Guardian
