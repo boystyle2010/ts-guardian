@@ -1,0 +1,51 @@
+name: Auto Update Base Images
+
+on:
+  schedule:
+    - cron: '0 2 * * 1' # Chạy lúc 2:00 sáng (UTC) thứ Hai hằng tuần
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-base:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # Dùng PAT để commit của bot có thể kích hoạt release.yml
+          token: ${{ secrets.BOT_PAT || secrets.GITHUB_TOKEN }}
+
+      - name: Check & Update Base Image Digests
+        id: update
+        run: |
+          # Hàm lấy digest mới nhất của image
+          update_image() {
+            IMAGE_TAG=$1
+            NEW_DIGEST=$(docker buildx imagetools inspect "$IMAGE_TAG" --format '{{json .Manifest.Digest}}' | tr -d '"')
+            if [ -n "$NEW_DIGEST" ]; then
+              # Thay thế dòng FROM trong Dockerfile
+              sed -i -E "s|FROM ${IMAGE_TAG}(@sha256:[a-f0-9]+)?|FROM ${IMAGE_TAG}@${NEW_DIGEST}|g" Dockerfile
+            fi
+          }
+
+          # Thay đổi tên base image khớp với Dockerfile của bạn
+          update_image "golang:1.23-alpine"
+          update_image "alpine:3.21"
+
+          if ! git diff --quiet Dockerfile; then
+            echo "changed=true" >> $GITHUB_OUTPUT
+          else
+            echo "changed=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Commit & Push Updated Dockerfile
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Dockerfile
+          git commit -m "chore(docker): update base image digests"
+          git push origin main
