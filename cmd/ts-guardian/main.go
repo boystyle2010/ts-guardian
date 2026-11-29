@@ -9,15 +9,41 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/boystyle2010/ts-guardian/internal/cloudflare"
+	"github.com/boystyle2010/ts-guardian/internal/dashboard"
 	"github.com/boystyle2010/ts-guardian/internal/docker"
 	"github.com/boystyle2010/ts-guardian/internal/ha"
 	"github.com/boystyle2010/ts-guardian/internal/proxy"
 	"github.com/boystyle2010/ts-guardian/internal/supervisor"
 )
+
+type dashboardAdapter struct {
+	instance string
+	elector  *ha.Elector
+	cfSyncer *cloudflare.Syncer
+	mgr      *supervisor.Manager
+}
+
+func (a *dashboardAdapter) NodeID() string          { return a.elector.NodeID() }
+func (a *dashboardAdapter) Instance() string        { return a.instance }
+func (a *dashboardAdapter) Role() string            { return a.elector.Role() }
+func (a *dashboardAdapter) CloudflareEnabled() bool { return a.cfSyncer.Enabled() }
+func (a *dashboardAdapter) ListWorkers() []supervisor.WorkerStatus {
+	return a.mgr.ListWorkers()
+}
+func (a *dashboardAdapter) WakeContainer(ctx context.Context, id string) (string, error) {
+	return a.mgr.WakeContainer(ctx, id)
+}
+func (a *dashboardAdapter) SleepContainer(ctx context.Context, id string) error {
+	return a.mgr.SleepContainer(ctx, id)
+}
+func (a *dashboardAdapter) RestartWorker(id string) bool {
+	return a.mgr.RestartWorker(id)
+}
 
 func main() {
 	mode := flag.String("mode", "supervisor", "Chế độ chạy: supervisor hoặc worker")
@@ -89,6 +115,7 @@ func runSupervisor(ctx context.Context, healthPort string) {
 		log.Println("[Cloudflare] Đã kích hoạt chế độ tự động đồng bộ Tunnel / DNS / Access")
 	}
 
+	// 1. Máy chủ nội bộ (chỉ lắng nghe localhost)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", healthHandler)
 	mux.HandleFunc("/ha/status", func(w http.ResponseWriter, r *http.Request) {
@@ -113,6 +140,31 @@ func runSupervisor(ctx context.Context, healthPort string) {
 			log.Fatalf("Lỗi internal server: %v", err)
 		}
 	}()
+
+	// 2. Máy chủ Web Dashboard (mặc định :8081, đặt DASHBOARD_ADDR=off để tắt)
+	dashAddr := strings.TrimSpace(os.Getenv("DASHBOARD_ADDR"))
+	if dashAddr == "" {
+		dashAddr = ":8081"
+	}
+	var dashSrv *http.Server
+	if !strings.EqualFold(dashAddr, "off") {
+		adapter := &dashboardAdapter{
+			instance: instance,
+			elector:  elector,
+			cfSyncer: cfSyncer,
+			mgr:      mgr,
+		}
+		dashSrv = &http.Server{
+			Addr:    dashAddr,
+			Handler: dashboard.NewHandler(adapter),
+		}
+		go func() {
+			log.Printf("Web Dashboard lắng nghe tại http://%s", dashAddr)
+			if err := dashSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Printf("[Dashboard] Lỗi server: %v", err)
+			}
+		}()
+	}
 
 	log.Printf("ts-guardian khởi động (node=%s, instance=%s). Đang tham gia bầu chọn HA...", elector.NodeID(), instance)
 
@@ -156,6 +208,9 @@ func runSupervisor(ctx context.Context, healthPort string) {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
+	if dashSrv != nil {
+		_ = dashSrv.Shutdown(shutdownCtx)
+	}
 	log.Println("Đã dừng ts-guardian Supervisor an toàn.")
 }
 
