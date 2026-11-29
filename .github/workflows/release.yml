@@ -1,59 +1,66 @@
-name: Auto Release & Push GHCR
+name: Manual Release & Push GHCR
 
 on:
-  push:
-    branches: [ main ]
-    paths-ignore:
-      - 'CHANGELOG.md'
-      - 'README.md'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Nhập phiên bản muốn phát hành (VD: v1.0.0 hoặc 1.0.0). Để trống nếu chỉ muốn chạy Test.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
   packages: write
 
 jobs:
-  # Bước 1: Bắt buộc chạy CI test trước
+  # Bước 1: Luôn chạy build & test trước
   verify:
     uses: ./.github/workflows/ci.yml
 
-  # Bước 2: Nếu CI pass mới chạy Release
+  # Bước 2: Chỉ phát hành nếu CI pass VÀ bạn có nhập version
   release:
     needs: verify
+    if: ${{ inputs.version != '' }}
     runs-on: ubuntu-latest
-    # Tránh lặp nếu commit có chứa [skip ci]
-    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Lấy toàn bộ lịch sử để tạo changelog
+          fetch-depth: 0
 
-      - name: Calculate Next Patch Version & Update Changelog
+      - name: Prepare Version & Update Changelog
         id: version
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Lấy tag mới nhất, nếu chưa có thì bắt đầu từ v0.0.0
-          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
-          VERSION=${LAST_TAG#v}
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-          NEXT_PATCH=$((PATCH + 1))
-          NEW_TAG="v${MAJOR}.${MINOR}.${NEXT_PATCH}"
+          # Tự động thêm chữ 'v' nếu bạn chỉ nhập số (vd: 1.0.0 -> v1.0.0)
+          RAW_VER="${{ inputs.version }}"
+          if [[ "$RAW_VER" == v* ]]; then
+            NEW_TAG="$RAW_VER"
+          else
+            NEW_TAG="v${RAW_VER}"
+          fi
+
+          # Kiểm tra tránh trùng tag đã tồn tại
+          if git rev-parse "$NEW_TAG" >/dev/null 2>&1; then
+            echo "Lỗi: Phiên bản ${NEW_TAG} đã tồn tại!"
+            exit 1
+          fi
 
           echo "new_tag=${NEW_TAG}" >> $GITHUB_OUTPUT
-          echo "Phiên bản mới: ${NEW_TAG}"
 
-          # Gom danh sách commit từ tag cũ đến hiện tại
+          # Gom lịch sử commit từ tag trước đến hiện tại
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           DATE=$(date +'%Y-%m-%d')
-          if [ "$LAST_TAG" = "v0.0.0" ]; then
+          if [ -z "$LAST_TAG" ]; then
             COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges)
           else
             COMMITS=$(git log ${LAST_TAG}..HEAD --pretty=format:"- %s (%h)" --no-merges)
           fi
 
-          # Ghi đè lên đầu file CHANGELOG.md
+          # Cập nhật đầu file CHANGELOG.md
           {
             echo "## ${NEW_TAG} (${DATE})"
             echo ""
@@ -62,7 +69,6 @@ jobs:
             [ -f CHANGELOG.md ] && cat CHANGELOG.md
           } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
 
-          # Commit changelog và gắn tag
           git add CHANGELOG.md
           git commit -m "chore(release): ${NEW_TAG} [skip ci]"
           git tag -a "${NEW_TAG}" -m "Release ${NEW_TAG}"
