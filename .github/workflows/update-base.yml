@@ -18,25 +18,45 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
         with:
-          # Dùng PAT để commit của bot có thể kích hoạt ci.yml
           token: ${{ secrets.BOT_PAT || secrets.GITHUB_TOKEN }}
 
-      - name: Check & Update Base Image Digests
+      - name: Check & Update Base Images to Latest Version
         id: update
         run: |
-          update_image() {
-            IMAGE_TAG=$1
-            NEW_DIGEST=$(docker buildx imagetools inspect "$IMAGE_TAG" --format '{{json .Manifest.Digest}}' | tr -d '"')
-            if [ -n "$NEW_DIGEST" ]; then
-              sed -i -E "s|FROM ${IMAGE_TAG}(@sha256:[a-f0-9]+)?|FROM ${IMAGE_TAG}@${NEW_DIGEST}|g" Dockerfile
-            fi
-          }
+          set -e
 
-          update_image "golang:1.26-alpine"
-          update_image "alpine:3.21"
+          # 1. Tìm tag golang mới nhất dạng X.Y-alpine (bỏ qua bản beta/rc)
+          LATEST_GO=$(curl -s "https://hub.docker.com/v2/repositories/library/golang/tags?page_size=100&name=-alpine" \
+            | jq -r '.results[].name' \
+            | grep -E '^[0-9]+\.[0-9]+-alpine$' \
+            | sort -V | tail -n 1)
+
+          # 2. Tìm tag alpine mới nhất dạng X.Y (ví dụ: 3.24)
+          LATEST_ALPINE=$(curl -s "https://hub.docker.com/v2/repositories/library/alpine/tags?page_size=100" \
+            | jq -r '.results[].name' \
+            | grep -E '^[0-9]+\.[0-9]+$' \
+            | sort -V | tail -n 1)
+
+          echo "Phiên bản mới nhất tìm thấy: golang:${LATEST_GO} và alpine:${LATEST_ALPINE}"
+
+          # 3. Lấy SHA256 digest và cập nhật vào Dockerfile
+          if [ -n "$LATEST_GO" ]; then
+            GO_DIGEST=$(docker buildx imagetools inspect "golang:${LATEST_GO}" --format '{{json .Manifest.Digest}}' | tr -d '"')
+            if [ -n "$GO_DIGEST" ]; then
+              sed -i -E "s|FROM golang:[0-9]+\.[0-9]+-alpine(@sha256:[a-f0-9]+)?|FROM golang:${LATEST_GO}@${GO_DIGEST}|g" Dockerfile
+            fi
+          fi
+
+          if [ -n "$LATEST_ALPINE" ]; then
+            ALPINE_DIGEST=$(docker buildx imagetools inspect "alpine:${LATEST_ALPINE}" --format '{{json .Manifest.Digest}}' | tr -d '"')
+            if [ -n "$ALPINE_DIGEST" ]; then
+              sed -i -E "s|FROM alpine:[0-9]+\.[0-9]+(@sha256:[a-f0-9]+)?|FROM alpine:${LATEST_ALPINE}@${ALPINE_DIGEST}|g" Dockerfile
+            fi
+          fi
 
           if ! git diff --quiet Dockerfile; then
             echo "changed=true" >> $GITHUB_OUTPUT
+            echo "summary=golang:${LATEST_GO}, alpine:${LATEST_ALPINE}" >> $GITHUB_OUTPUT
           else
             echo "changed=false" >> $GITHUB_OUTPUT
           fi
@@ -47,5 +67,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Dockerfile
-          git commit -m "chore(docker): update base image digests"
+          git commit -m "chore(docker): update base images (${{ steps.update.outputs.summary }})"
           git push origin main
