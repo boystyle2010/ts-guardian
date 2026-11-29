@@ -246,6 +246,9 @@ func (m *Manager) superviseLoop(ctx context.Context, entry *workerEntry, cfg doc
 		}
 
 		startTime := time.Now()
+		m.mu.Lock()
+		currentAuthKey := m.authKey
+		m.mu.Unlock()
 		cmd := exec.CommandContext(ctx, exePath, "--mode=worker")
 		cmd.Env = append(os.Environ(),
 			"TSG_WORKER_CONFIG="+string(cfgBytes),
