@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/boystyle2010/ts-guardian/internal/cloudflare"
 	"github.com/boystyle2010/ts-guardian/internal/docker"
 	"github.com/boystyle2010/ts-guardian/internal/ha"
 	"github.com/boystyle2010/ts-guardian/internal/proxy"
@@ -83,16 +84,20 @@ func runSupervisor(ctx context.Context, healthPort string) {
 
 	mgr := supervisor.NewManager(ctx, watcher, stateDir, authKey, controlURL)
 	elector := ha.NewElector(stateDir, instance, nodeID, ttl, renew)
+	cfSyncer := cloudflare.NewSyncerFromEnv()
+	if cfSyncer.Enabled() {
+		log.Println("[Cloudflare] Đã kích hoạt chế độ tự động đồng bộ Tunnel / DNS / Access")
+	}
 
-	// Máy chủ nội bộ (luôn chạy trên cả Active lẫn Passive để Docker HEALTHCHECK luôn xanh)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", healthHandler)
 	mux.HandleFunc("/ha/status", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"node_id":  elector.NodeID(),
-			"instance": instance,
-			"role":     elector.Role(),
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"node_id":    elector.NodeID(),
+			"instance":   instance,
+			"role":       elector.Role(),
+			"cloudflare": cfSyncer.Enabled(),
 		})
 	})
 	mux.HandleFunc("/internal/wake", mgr.WakeHandler)
@@ -111,20 +116,40 @@ func runSupervisor(ctx context.Context, healthPort string) {
 
 	log.Printf("ts-guardian khởi động (node=%s, instance=%s). Đang tham gia bầu chọn HA...", elector.NodeID(), instance)
 
-	// Chạy vòng lặp bầu chọn Active - Passive
 	elector.Run(ctx, func(activeCtx context.Context) {
+		onStart := func(cfg docker.ProxyConfig) {
+			mgr.StartWorker(cfg)
+			if cfSyncer.Enabled() && cfg.CFEnable {
+				go func(c docker.ProxyConfig) {
+					if err := cfSyncer.SyncUp(activeCtx, c); err != nil {
+						log.Printf("[Cloudflare:%s] Lỗi đồng bộ lên: %v", c.Name, err)
+					}
+				}(cfg)
+			}
+		}
+
+		onStop := func(containerID string, isDestroy bool) {
+			mgr.HandleStop(containerID, isDestroy)
+			if cfSyncer.Enabled() {
+				go func(id string, destroy bool) {
+					if err := cfSyncer.SyncDown(activeCtx, id, destroy); err != nil {
+						log.Printf("[Cloudflare] Lỗi dọn dẹp %s: %v", id, err)
+					}
+				}(containerID, isDestroy)
+			}
+		}
+
 		active, err := watcher.ListActive(activeCtx)
 		if err != nil {
 			log.Printf("[Docker] Lỗi quét container ban đầu: %v", err)
 		}
 		for _, cfg := range active {
-			mgr.StartWorker(cfg)
+			onStart(cfg)
 		}
 
 		log.Printf("[HA:%s] Đang lắng nghe Docker events ở chế độ ACTIVE...", elector.NodeID())
-		watcher.WatchEvents(activeCtx, mgr.StartWorker, mgr.HandleStop)
+		watcher.WatchEvents(activeCtx, onStart, onStop)
 
-		// Dừng toàn bộ Worker và đợi thoát hoàn toàn trước khi trả quyền về cho Elector nhả khóa
 		mgr.StopAll()
 	})
 
