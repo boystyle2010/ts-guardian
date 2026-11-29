@@ -1,0 +1,96 @@
+name: Auto Release & Push GHCR
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'CHANGELOG.md'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  # Bước 1: Bắt buộc chạy CI test trước
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  # Bước 2: Nếu CI pass mới chạy Release
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    # Tránh lặp nếu commit có chứa [skip ci]
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Lấy toàn bộ lịch sử để tạo changelog
+
+      - name: Calculate Next Patch Version & Update Changelog
+        id: version
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Lấy tag mới nhất, nếu chưa có thì bắt đầu từ v0.0.0
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
+          VERSION=${LAST_TAG#v}
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          NEXT_PATCH=$((PATCH + 1))
+          NEW_TAG="v${MAJOR}.${MINOR}.${NEXT_PATCH}"
+
+          echo "new_tag=${NEW_TAG}" >> $GITHUB_OUTPUT
+          echo "Phiên bản mới: ${NEW_TAG}"
+
+          # Gom danh sách commit từ tag cũ đến hiện tại
+          DATE=$(date +'%Y-%m-%d')
+          if [ "$LAST_TAG" = "v0.0.0" ]; then
+            COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges)
+          else
+            COMMITS=$(git log ${LAST_TAG}..HEAD --pretty=format:"- %s (%h)" --no-merges)
+          fi
+
+          # Ghi đè lên đầu file CHANGELOG.md
+          {
+            echo "## ${NEW_TAG} (${DATE})"
+            echo ""
+            echo "${COMMITS}"
+            echo ""
+            [ -f CHANGELOG.md ] && cat CHANGELOG.md
+          } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
+
+          # Commit changelog và gắn tag
+          git add CHANGELOG.md
+          git commit -m "chore(release): ${NEW_TAG} [skip ci]"
+          git tag -a "${NEW_TAG}" -m "Release ${NEW_TAG}"
+          git push origin main --follow-tags
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU & Buildx
+        uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build & Push Docker Image (amd64 + arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:${{ steps.version.outputs.new_tag }}
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.new_tag }}
+          generate_release_notes: true
