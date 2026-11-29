@@ -27,6 +27,7 @@ type workerEntry struct {
 
 type Manager struct {
 	mu         sync.Mutex
+	wg         sync.WaitGroup
 	workers    map[string]*workerEntry
 	parentCtx  context.Context
 	ctrl       ContainerController
@@ -61,7 +62,11 @@ func (m *Manager) StartWorker(cfg docker.ProxyConfig) {
 		cancel: cancel,
 	}
 
-	go m.superviseLoop(wCtx, cfg)
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		m.superviseLoop(wCtx, cfg)
+	}()
 }
 
 // HandleStop xử lý khi container dừng hoặc bị xóa
@@ -74,7 +79,6 @@ func (m *Manager) HandleStop(containerID string, isDestroy bool) {
 		return
 	}
 
-	// Nếu container bật Auto-sleep và chỉ bị stop (không bị xóa), giữ Worker sống để đón request đánh thức
 	if !isDestroy && entry.cfg.SleepTimeout > 0 {
 		log.Printf("[Supervisor] Container %s đã dừng (chế độ ngủ đông). Giữ Worker trực tuyến.", entry.cfg.Name)
 		return
@@ -85,14 +89,16 @@ func (m *Manager) HandleStop(containerID string, isDestroy bool) {
 	log.Printf("[Supervisor] Đã dừng Worker của %s", entry.cfg.Name)
 }
 
-// StopAll dừng toàn bộ Worker khi Supervisor tắt
+// StopAll dừng toàn bộ Worker và đợi tất cả tiến trình con thoát hẳn
 func (m *Manager) StopAll() {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for id, entry := range m.workers {
 		entry.cancel()
 		delete(m.workers, id)
 	}
+	m.mu.Unlock()
+
+	m.wg.Wait()
 }
 
 func (m *Manager) superviseLoop(ctx context.Context, cfg docker.ProxyConfig) {
@@ -134,7 +140,6 @@ func (m *Manager) superviseLoop(ctx context.Context, cfg docker.ProxyConfig) {
 			return
 		}
 
-		// Nếu Worker chạy ổn định trên 1 phút rồi mới lỗi, reset bộ đếm backoff
 		if time.Since(startTime) > time.Minute {
 			attempt = 0
 		}
@@ -150,7 +155,6 @@ func (m *Manager) superviseLoop(ctx context.Context, cfg docker.ProxyConfig) {
 	}
 }
 
-// backoffDuration tính thời gian chờ tăng dần: 1s, 2s, 4s, 8s, 16s, tối đa 30s
 func backoffDuration(attempt int) time.Duration {
 	if attempt < 0 {
 		attempt = 0
