@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TS-Guardian Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155;
+      --text: #f1f5f9; --muted: #94a3b8;
+      --green: #22c55e; --amber: #f59e0b; --blue: #38bdf8; --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); padding: 24px; line-height: 1.5;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.85rem; }
+    .pill {
+      background: var(--card); border: 1px solid var(--border);
+      padding: 4px 10px; border-radius: 999px; color: var(--muted);
+    }
+    .pill strong { color: var(--text); }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
+    }
+    .badge-active { background: rgba(34,197,94,0.18); color: var(--green); }
+    .badge-passive { background: rgba(245,158,11,0.18); color: var(--amber); }
+    .badge-info { background: rgba(56,189,248,0.16); color: var(--blue); }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+    tr:last-child td { border-bottom: none; }
+    .sub { font-size: 0.78rem; color: var(--muted); display: block; margin-top: 2px; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    button {
+      background: #334155; color: var(--text); border: 1px solid #475569;
+      padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;
+    }
+    button:hover { background: #475569; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-wake { border-color: var(--green); color: var(--green); }
+    .btn-sleep { border-color: var(--amber); color: var(--amber); }
+    .empty { padding: 32px; text-align: center; color: var(--muted); }
+    #toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--card);
+      border: 1px solid var(--blue); padding: 10px 16px; border-radius: 8px;
+      font-size: 0.85rem; display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>
+        TS-Guardian
+        <span id="ha-role" class="badge badge-passive">...</span>
+      </h1>
+      <div class="meta">
+        <span class="pill">Node: <strong id="node-id">-</strong></span>
+        <span class="pill">Instance: <strong id="instance">-</strong></span>
+        <span class="pill">Cloudflare: <strong id="cf-status">-</strong></span>
+        <span class="pill">Workers: <strong id="worker-count">0</strong></span>
+      </div>
+    </header>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Node Tailscale</th>
+            <th>Đích &amp; Giao thức</th>
+            <th>Cloudflare</th>
+            <th>Trạng thái</th>
+            <th>Điều khiển</th>
+          </tr>
+        </thead>
+        <tbody id="workers-body">
+          <tr><td colspan="5" class="empty">Đang tải dữ liệu...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div id="toast"></div>
+
+  <script>
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => { el.style.display = 'none'; }, 3000);
+    }
+
+    async function runAction(action, id, name) {
+      try {
+        const res = await fetch('/api/action?action=' + encodeURIComponent(action) + '&id=' + encodeURIComponent(id), {
+          method: 'POST'
+        });
+        if (!res.ok) throw new Error(await res.text());
+        showToast('Đã gửi lệnh "' + action + '" cho ' + name);
+        await fetchStatus();
+      } catch (err) {
+        showToast('Lỗi: ' + err.message);
+      }
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+
+        document.getElementById('node-id').textContent = data.node_id || '-';
+        document.getElementById('instance').textContent = data.instance || '-';
+        document.getElementById('cf-status').textContent = data.cloudflare ? 'Enabled' : 'Disabled';
+
+        const roleEl = document.getElementById('ha-role');
+        roleEl.textContent = (data.role || 'passive').toUpperCase();
+        roleEl.className = 'badge ' + (data.role === 'active' ? 'badge-active' : 'badge-passive');
+
+        const workers = data.workers || [];
+        document.getElementById('worker-count').textContent = workers.length;
+
+        const tbody = document.getElementById('workers-body');
+        if (workers.length === 0) {
+          const msg = data.role === 'passive'
+            ? 'Node đang ở chế độ dự phòng (PASSIVE), sẵn sàng tiếp quản khi node chính tắt.'
+            : 'Chưa có container nào gắn nhãn tsguardian.enable=true.';
+          tbody.innerHTML = '<tr><td colspan="5" class="empty">' + msg + '</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = workers.map(w => {
+          const statusBadge = w.sleeping
+            ? '<span class="badge badge-passive">Sleeping</span>'
+            : '<span class="badge badge-active">Running</span>';
+          const whois = w.whois_auth ? ' <span class="badge badge-info">WhoIs SSO</span>' : '';
+          const cfCol = w.cf_enable
+            ? esc(w.cf_hostname) + (w.cf_access ? ' <span class="badge badge-info">Access</span>' : '')
+            : '<span class="sub">Tắt</span>';
+          const sleepMeta = w.sleep_timeout ? '<span class="sub">Auto-sleep: ' + esc(w.sleep_timeout) + '</span>' : '';
+          const restartMeta = '<span class="sub">Restarts: ' + (w.restarts || 0) + '</span>';
+
+          return '<tr>' +
+            '<td><strong>' + esc(w.name) + '.ts.net</strong>' + whois + '<span class="sub">' + esc(w.container_name) + '</span></td>' +
+            '<td>' + esc((w.protocol || 'http').toUpperCase()) + ' :' + esc(w.port) + '<span class="sub">' + esc(w.target_ip || 'Đang ngủ') + '</span></td>' +
+            '<td>' + cfCol + '</td>' +
+            '<td>' + statusBadge + sleepMeta + restartMeta + '</td>' +
+            '<td><div class="actions">' +
+              (w.sleeping
+                ? '<button class="btn-wake" onclick="runAction(\'wake\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">Wake</button>'
+                : '<button class="btn-sleep" onclick="runAction(\'sleep\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">Sleep</button>') +
+              '<button onclick="runAction(\'restart\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">Restart</button>' +
+            '</div></td>' +
+          '</tr>';
+        }).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    fetchStatus();
+    setInterval(fetchStatus, 3000);
+  </script>
+</body>
+</html>
