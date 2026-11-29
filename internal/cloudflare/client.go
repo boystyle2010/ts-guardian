@@ -20,6 +20,7 @@ import (
 const defaultBaseURL = "https://api.cloudflare.com/client/v4"
 
 type Config struct {
+	Enabled         bool
 	APIToken        string
 	AccountID       string
 	TunnelID        string
@@ -30,6 +31,7 @@ type Config struct {
 
 type Syncer struct {
 	mu         sync.Mutex
+	cfgMu      sync.RWMutex
 	cfg        Config
 	httpClient *http.Client
 	managed    map[string]docker.ProxyConfig
