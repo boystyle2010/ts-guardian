@@ -1,15 +1,15 @@
 name: Chaos & Integration Tests
 
 on:
-  push:
-    branches: [ main ]
-    paths-ignore:
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - 'assets/**'
-  pull_request:
-    branches: [ main ]
+  workflow_run:
+    workflows: ["CI - Build & Test"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: chaos-test-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -18,15 +18,19 @@ jobs:
   chaos-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Chỉ chạy khi bấm thủ công HOẶC khi CI - Build & Test vừa hoàn thành với kết quả success
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     steps:
-      - name: Checkout code
+      - name: Checkout verified commit
         uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Build local Docker image for testing
         run: |
           docker build -t ts-guardian:chaos-test .
 
-      - name: Run 10-Level Chaos & Failover Suite
+      - name: Run 11-Level Chaos & Failover Suite
         run: |
           bash scripts/chaos-test.sh
 
