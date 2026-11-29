@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boystyle2010/ts-guardian/internal/supervisor"
+	"github.com/boystyle2010/ts-guardian/internal/docker"     // <--- THÊM MỚI
+	"github.com/boystyle2010/ts-guardian/internal/store"      // <--- THÊM MỚI
+	"github.com/boystyle2010/ts-guardian/internal/supervisor" // (đã có sẵn)
 )
 
 type mockProvider struct {
@@ -38,6 +40,14 @@ func (m *mockProvider) RestartWorker(id string) bool {
 	m.restartedID = id
 	return true
 }
+
+func (m *mockProvider) DiscoverContainers(_ context.Context) ([]docker.DiscoveredContainer, error) {
+	return []docker.DiscoveredContainer{{ContainerName: "demo", Running: true, DetectedPorts: []string{"80"}}}, nil
+}
+func (m *mockProvider) SaveContainer(_ context.Context, _ store.ManagedContainer) error { return nil }
+func (m *mockProvider) DeleteContainer(_ context.Context, _, _ string) error            { return nil }
+func (m *mockProvider) GetSettingsView() SettingsView                                   { return SettingsView{HasTSAuthKey: true} }
+func (m *mockProvider) SaveSettings(_ store.Settings) error                             { return nil }
 
 func TestDashboardEndpoints(t *testing.T) {
 	mock := &mockProvider{}
