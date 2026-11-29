@@ -253,7 +253,7 @@ func (m *Manager) superviseLoop(ctx context.Context, entry *workerEntry, cfg doc
 		cmd.Env = append(os.Environ(),
 			"TSG_WORKER_CONFIG="+string(cfgBytes),
 			"STATE_DIR="+m.stateDir,
-			"TS_AUTHKEY="+m.authKey,
+			"TS_AUTHKEY="+current.AuthKey,
 			"CONTROL_URL="+m.controlURL,
 		)
 		cmd.Stdout = os.Stdout
