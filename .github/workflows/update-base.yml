@@ -8,30 +8,30 @@ on:
 permissions:
   contents: write
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   update-base:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
-          # Dùng PAT để commit của bot có thể kích hoạt release.yml
+          # Dùng PAT để commit của bot có thể kích hoạt ci.yml
           token: ${{ secrets.BOT_PAT || secrets.GITHUB_TOKEN }}
 
       - name: Check & Update Base Image Digests
         id: update
         run: |
-          # Hàm lấy digest mới nhất của image
           update_image() {
             IMAGE_TAG=$1
             NEW_DIGEST=$(docker buildx imagetools inspect "$IMAGE_TAG" --format '{{json .Manifest.Digest}}' | tr -d '"')
             if [ -n "$NEW_DIGEST" ]; then
-              # Thay thế dòng FROM trong Dockerfile
               sed -i -E "s|FROM ${IMAGE_TAG}(@sha256:[a-f0-9]+)?|FROM ${IMAGE_TAG}@${NEW_DIGEST}|g" Dockerfile
             fi
           }
 
-          # Thay đổi tên base image khớp với Dockerfile của bạn
           update_image "golang:1.23-alpine"
           update_image "alpine:3.21"
 
