@@ -1,6 +1,6 @@
 module github.com/boystyle2010/ts-guardian
 
-go 1.23
+go 1.26
 
 require (
 	github.com/docker/docker v27.5.1+incompatible
