@@ -6,14 +6,13 @@
 
 <p align="center">
   <a href="https://github.com/boystyle2010/ts-guardian/actions/workflows/ci.yml">
-    <img src="https://github.com/boystyle2010/ts-guardian/actions/workflows/ci.yml/badge.svg" alt="CI - Build & Test"/>
+    <img src="https://github.com/boystyle2010/ts-guardian/actions/workflows/ci.yml/badge.svg" alt="CI - Build & Test" />
   </a>
-<p align=“center”>
-  <a href=“https://github.com/boystyle2010/ts-guardian/actions/workflows/chaos-test.yml”>
-    <img src=“https://github.com/boystyle2010/ts-guardian/actions/workflows/chaos-test.yml/badge.svg” alt=“Chaos Tests”/>
+  <a href="https://github.com/boystyle2010/ts-guardian/actions/workflows/chaos-test.yml">
+    <img src="https://github.com/boystyle2010/ts-guardian/actions/workflows/chaos-test.yml/badge.svg" alt="Chaos Tests" />
   </a>
   <a href="https://github.com/boystyle2010/ts-guardian/actions/workflows/update-base.yml">
-    <img src="https://github.com/boystyle2010/ts-guardian/actions/workflows/update-base.yml/badge.svg" alt="Auto Update Base Images"/>
+    <img src="https://github.com/boystyle2010/ts-guardian/actions/workflows/update-base.yml/badge.svg" alt="Auto Update Base Images" />
   </a>
   <a href="https://github.com/boystyle2010/ts-guardian/releases">
     <img src="https://img.shields.io/github/v/release/boystyle2010/ts-guardian?display_name=tag&sort=semver" alt="Latest Release" />
