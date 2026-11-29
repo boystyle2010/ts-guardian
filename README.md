@@ -1,4 +1,28 @@
-# TS-Guardian
+<p align="center">
+  <img src="assets/icon.svg" alt="TS-Guardian Logo" width="110" height="110" />
+</p>
+
+<h1 align="center">TS-Guardian</h1>
+
+<p align="center">
+  <a href="https://github.com/boystyle2010/ts-guardian/actions/workflows/ci.yml">
+    <img src="https://github.com/boystyle2010/ts-guardian/actions/workflows/ci.yml/badge.svg" alt="CI - Build & Test" />
+  </a>
+  <a href="https://github.com/boystyle2010/ts-guardian/actions/workflows/update-base.yml">
+    <img src="https://github.com/boystyle2010/ts-guardian/actions/workflows/update-base.yml/badge.svg" alt="Auto Update Base Images" />
+  </a>
+  <a href="https://github.com/boystyle2010/ts-guardian/releases">
+    <img src="https://img.shields.io/github/v/release/boystyle2010/ts-guardian?display_name=tag&sort=semver" alt="Latest Release" />
+  </a>
+  <a href="https://go.dev/">
+    <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go Version" />
+  </a>
+  <a href="https://github.com/boystyle2010/ts-guardian/pkgs/container/ts-guardian">
+    <img src="https://img.shields.io/badge/GHCR-ts--guardian-2496ED?logo=docker&logoColor=white" alt="Container Image" />
+  </a>
+  <img src="https://img.shields.io/badge/platforms-linux%2Famd64%20%7C%20linux%2Farm64-lightgrey" alt="Platforms" />
+</p>
+
 
 [![CI - Build & Test](https://github.com/boystyle2010/ts-guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/boystyle2010/ts-guardian/actions/workflows/ci.yml)
 [![Auto Update Base Images](https://github.com/boystyle2010/ts-guardian/actions/workflows/update-base.yml/badge.svg)](https://github.com/boystyle2010/ts-guardian/actions/workflows/update-base.yml)
