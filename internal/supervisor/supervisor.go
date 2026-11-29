@@ -341,3 +341,32 @@ func (m *Manager) SleepHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	_, _ = fmt.Fprint(w, "sleeping")
 }
+
+// SetAuthKey cập nhật TS_AUTHKEY mới từ trang Cài đặt Dashboard
+func (m *Manager) SetAuthKey(key string) {
+	m.mu.Lock()
+	m.authKey = key
+	m.mu.Unlock()
+}
+
+// UpsertWorker khởi chạy mới hoặc khởi động lại Worker với cấu hình vừa sửa trên Dashboard
+func (m *Manager) UpsertWorker(cfg docker.ProxyConfig) {
+	m.mu.Lock()
+	if old, exists := m.workers[cfg.ContainerID]; exists {
+		old.cancel()
+		delete(m.workers, cfg.ContainerID)
+	}
+	m.mu.Unlock()
+	m.StartWorker(cfg)
+}
+
+// RemoveWorker dừng hẳn Worker khi người dùng gỡ container khỏi TS-Guardian trên Dashboard
+func (m *Manager) RemoveWorker(containerID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if entry, exists := m.workers[containerID]; exists {
+		entry.cancel()
+		delete(m.workers, containerID)
+		log.Printf("[Supervisor] Đã gỡ Worker của %s theo yêu cầu từ Dashboard", entry.cfg.Name)
+	}
+}
