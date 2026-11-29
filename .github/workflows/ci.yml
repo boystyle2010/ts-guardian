@@ -27,6 +27,7 @@ jobs:
 
       - name: Vet & Test
         run: |
+          go get google.golang.org/genproto@latest
           go mod tidy
           go vet ./...
           go test -v -race ./...
