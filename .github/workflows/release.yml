@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Nhập phiên bản muốn phát hành (VD: v1.0.0 hoặc 1.0.0). Để trống nếu chỉ muốn chạy Test.'
+        description: 'Nhập phiên bản muốn phát hành (VD: v1.0.0 hoặc 1.0.0). Để trống nếu chỉ chạy Test.'
         required: false
         default: ''
         type: string
@@ -21,7 +21,7 @@ jobs:
   verify:
     uses: ./.github/workflows/ci.yml
 
-  # Bước 2: Chỉ phát hành nếu CI pass VÀ bạn có nhập version
+  # Bước 2: Chỉ phát hành nếu CI pass VÀ có nhập version
   release:
     needs: verify
     if: ${{ inputs.version != '' }}
@@ -32,16 +32,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Prepare Version & Update Changelog
+      - name: Prepare Changelog & Signed Commit (GitHub API)
         id: version
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RAW_VER: ${{ inputs.version }}
         run: |
           set -e
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Xoa khoang trang thua va tu dong them chu 'v' neu can
+          # Chuẩn hóa tên tag (VD: 1.0.0 -> v1.0.0)
           CLEAN_VER=$(echo "$RAW_VER" | tr -d '[:space:]"')
           if [[ "$CLEAN_VER" == v* ]]; then
             NEW_TAG="$CLEAN_VER"
@@ -49,7 +48,7 @@ jobs:
             NEW_TAG="v${CLEAN_VER}"
           fi
 
-          # Kiem tra tranh trung tag da ton tai
+          # Tránh phát hành trùng tag đã tồn tại
           if git rev-parse "$NEW_TAG" >/dev/null 2>&1; then
             echo "Error: Version ${NEW_TAG} already exists!"
             exit 1
@@ -57,26 +56,105 @@ jobs:
 
           echo "new_tag=${NEW_TAG}" >> "$GITHUB_OUTPUT"
 
-          # Gom lich su commit tu tag truoc den hien tai
-          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-          DATE=$(date +'%Y-%m-%d')
-          if [ -z "$LAST_TAG" ]; then
-            COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges)
+          # Nếu CHANGELOG.md đã có sẵn mục ## vX.Y.Z do bạn tự viết -> đọc trực tiếp
+          if [ -f CHANGELOG.md ] && grep -Eq "^## ${NEW_TAG}($|[^0-9A-Za-z._-])" CHANGELOG.md; then
+            echo "Tìm thấy mục ${NEW_TAG} có sẵn trong CHANGELOG.md, tiến hành trích xuất..."
+            awk -v tag="## ${NEW_TAG}" '
+              $0 ~ "^" tag "($|[^0-9A-Za-z._-])" { found=1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md > /tmp/release_notes.md
+
+            COMMIT_SHA=$(git rev-parse HEAD)
           else
-            COMMITS=$(git log "${LAST_TAG}..HEAD" --pretty=format:"- %s (%h)" --no-merges)
+            # Tự gom commit từ tag trước đến hiện tại để cập nhật CHANGELOG.md
+            LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+            DATE=$(date +'%Y-%m-%d')
+            if [ -z "$LAST_TAG" ]; then
+              COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges)
+            else
+              COMMITS=$(git log "${LAST_TAG}..HEAD" --pretty=format:"- %s (%h)" --no-merges)
+            fi
+
+            if [ -z "$COMMITS" ]; then
+              COMMITS="- Release ${NEW_TAG}"
+            fi
+
+            printf '%s\n' "$COMMITS" > /tmp/release_notes.md
+
+            {
+              echo "## ${NEW_TAG} (${DATE})"
+              echo ""
+              cat /tmp/release_notes.md
+              echo ""
+              [ -f CHANGELOG.md ] && cat CHANGELOG.md
+            } > /tmp/CHANGELOG.tmp && mv /tmp/CHANGELOG.tmp CHANGELOG.md
+
+            # Commit CHANGELOG.md qua GitHub Contents API để GitHub tự ký (Verified)
+            base64 -w 0 CHANGELOG.md > /tmp/changelog.b64
+            FILE_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/contents/CHANGELOG.md" --jq .sha 2>/dev/null || echo "")
+
+            if [ -n "$FILE_SHA" ]; then
+              COMMIT_SHA=$(jq -n \
+                --arg message "chore(release): ${NEW_TAG} [skip ci]" \
+                --rawfile content /tmp/changelog.b64 \
+                --arg branch "main" \
+                --arg sha "$FILE_SHA" \
+                '{message: $message, content: $content, branch: $branch, sha: $sha}' \
+                | gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/CHANGELOG.md" --input - --jq .commit.sha)
+            else
+              COMMIT_SHA=$(jq -n \
+                --arg message "chore(release): ${NEW_TAG} [skip ci]" \
+                --rawfile content /tmp/changelog.b64 \
+                --arg branch "main" \
+                '{message: $message, content: $content, branch: $branch}' \
+                | gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/CHANGELOG.md" --input - --jq .commit.sha)
+            fi
+
+            # Đồng bộ lại mã nguồn về đúng commit vừa được ký
+            git fetch origin main
+            git checkout "$COMMIT_SHA"
           fi
 
-          # Cap nhat dau file CHANGELOG.md
-          {
-            echo "## ${NEW_TAG} (${DATE})"
-            echo ""
-            echo "${COMMITS}"
-            echo ""
-            [ -f CHANGELOG.md ] && cat CHANGELOG.md
-          } > CHANGELOG.tmp && mv CHANGELOG.tmp CHANGELOG.md
+          # Đảm bảo nội dung Release không bị rỗng
+          if [ ! -s /tmp/release_notes.md ]; then
+            echo "Release ${NEW_TAG}" > /tmp/release_notes.md
+          fi
 
-          git add CHANGELOG.md
-          git commit -m "chore(release): ${NEW_TAG} [skip ci]"
-          git tag -a "${NEW_TAG}" -m "Release ${NEW_TAG}"
-          git push origin main --follow-tags
+          echo "commit_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
 
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU & Buildx
+        uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build & Push Docker Package (amd64 + arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:${{ steps.version.outputs.new_tag }}
+
+      - name: Create Verified GitHub Release (GitHub API)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_TAG: ${{ steps.version.outputs.new_tag }}
+          COMMIT_SHA: ${{ steps.version.outputs.commit_sha }}
+        run: |
+          set -e
+          jq -n \
+            --arg tag "$NEW_TAG" \
+            --arg target "$COMMIT_SHA" \
+            --arg name "Release ${NEW_TAG}" \
+            --rawfile body /tmp/release_notes.md \
+            '{tag_name: $tag, target_commitish: $target, name: $name, body: $body, draft: false, prerelease: false}' \
+            | gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" --input -
