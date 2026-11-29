@@ -18,6 +18,7 @@ import (
 	"github.com/boystyle2010/ts-guardian/internal/docker"
 	"github.com/boystyle2010/ts-guardian/internal/ha"
 	"github.com/boystyle2010/ts-guardian/internal/proxy"
+	"github.com/boystyle2010/ts-guardian/internal/store"
 	"github.com/boystyle2010/ts-guardian/internal/supervisor"
 )
 
@@ -26,6 +27,8 @@ type dashboardAdapter struct {
 	elector  *ha.Elector
 	cfSyncer *cloudflare.Syncer
 	mgr      *supervisor.Manager
+	watcher  *docker.Watcher
+	st       *store.Store
 }
 
 func (a *dashboardAdapter) NodeID() string          { return a.elector.NodeID() }
@@ -43,6 +46,74 @@ func (a *dashboardAdapter) SleepContainer(ctx context.Context, id string) error 
 }
 func (a *dashboardAdapter) RestartWorker(id string) bool {
 	return a.mgr.RestartWorker(id)
+}
+func (a *dashboardAdapter) DiscoverContainers(ctx context.Context) ([]docker.DiscoveredContainer, error) {
+	return a.watcher.ListAllContainers(ctx)
+}
+func (a *dashboardAdapter) SaveContainer(ctx context.Context, mc store.ManagedContainer) error {
+	if err := a.st.UpsertContainer(mc); err != nil {
+		return err
+	}
+	if !a.elector.IsLeader() {
+		return nil
+	}
+	cfg, ok, err := a.watcher.InspectByNameOrID(ctx, mc.ContainerName)
+	if err != nil {
+		return err
+	}
+	if ok {
+		a.mgr.UpsertWorker(cfg)
+		if a.cfSyncer.Enabled() && cfg.CFEnable {
+			go func(c docker.ProxyConfig) {
+				if err := a.cfSyncer.SyncUp(context.Background(), c); err != nil {
+					log.Printf("[Cloudflare:%s] Lỗi đồng bộ lên: %v", c.Name, err)
+				}
+			}(cfg)
+		}
+	}
+	return nil
+}
+func (a *dashboardAdapter) DeleteContainer(ctx context.Context, containerName, containerID string) error {
+	if err := a.st.DeleteContainer(containerName); err != nil {
+		return err
+	}
+	if containerID != "" {
+		a.mgr.RemoveWorker(containerID)
+		if a.cfSyncer.Enabled() {
+			go func() {
+				_ = a.cfSyncer.SyncDown(context.Background(), containerID, true)
+			}()
+		}
+	}
+	return nil
+}
+func (a *dashboardAdapter) GetSettingsView() dashboard.SettingsView {
+	s := a.st.GetSettings()
+	return dashboard.SettingsView{
+		HasTSAuthKey:      s.TSAuthKey != "",
+		CFEnabled:         s.CFEnabled,
+		HasCFAPIToken:     s.CFAPIToken != "",
+		CFAccountID:       s.CFAccountID,
+		CFTunnelID:        s.CFTunnelID,
+		CFZoneID:          s.CFZoneID,
+		CFDefaultPolicyID: s.CFDefaultPolicyID,
+	}
+}
+func (a *dashboardAdapter) SaveSettings(s store.Settings) error {
+	if err := a.st.UpdateSettings(s); err != nil {
+		return err
+	}
+	latest := a.st.GetSettings()
+	a.mgr.SetAuthKey(latest.TSAuthKey)
+	a.cfSyncer.UpdateConfig(cloudflare.Config{
+		Enabled:         latest.CFEnabled,
+		APIToken:        latest.CFAPIToken,
+		AccountID:       latest.CFAccountID,
+		TunnelID:        latest.CFTunnelID,
+		ZoneID:          latest.CFZoneID,
+		DefaultPolicyID: latest.CFDefaultPolicyID,
+	})
+	return nil
 }
 
 func main() {
@@ -95,25 +166,48 @@ func runSupervisor(ctx context.Context, healthPort string) {
 	if stateDir == "" {
 		stateDir = "/data/state"
 	}
-	authKey := os.Getenv("TS_AUTHKEY")
 	nodeID := os.Getenv("NODE_ID")
 	controlURL := fmt.Sprintf("http://127.0.0.1:%s", healthPort)
 
 	ttl := parseEnvDuration("HA_TTL", 6*time.Second)
 	renew := parseEnvDuration("HA_RENEW_INTERVAL", 2*time.Second)
 
+	// Khởi tạo Store bền vững trên Shared Volume (lấy .env làm giá trị mặc định ban đầu)
+	envCFToken := strings.TrimSpace(os.Getenv("CF_API_TOKEN"))
+	envCFAcc := strings.TrimSpace(os.Getenv("CF_ACCOUNT_ID"))
+	envCFTun := strings.TrimSpace(os.Getenv("CF_TUNNEL_ID"))
+	envCFZone := strings.TrimSpace(os.Getenv("CF_ZONE_ID"))
+	st, err := store.New(stateDir, store.Settings{
+		TSAuthKey:         strings.TrimSpace(os.Getenv("TS_AUTHKEY")),
+		CFEnabled:         envCFToken != "" && envCFAcc != "" && envCFTun != "" && envCFZone != "",
+		CFAPIToken:        envCFToken,
+		CFAccountID:       envCFAcc,
+		CFTunnelID:        envCFTun,
+		CFZoneID:          envCFZone,
+		CFDefaultPolicyID: strings.TrimSpace(os.Getenv("CF_DEFAULT_POLICY_ID")),
+	})
+	if err != nil {
+		log.Fatalf("Không thể khởi tạo kho cấu hình %s: %v", stateDir, err)
+	}
+
 	watcher, err := docker.NewWatcher(instance)
 	if err != nil {
 		log.Fatalf("Không thể kết nối Docker Socket: %v", err)
 	}
 	defer watcher.Close()
+	watcher.SetLookup(st.LookupProxyConfig)
 
-	mgr := supervisor.NewManager(ctx, watcher, stateDir, authKey, controlURL)
+	curSet := st.GetSettings()
+	mgr := supervisor.NewManager(ctx, watcher, stateDir, curSet.TSAuthKey, controlURL)
 	elector := ha.NewElector(stateDir, instance, nodeID, ttl, renew)
-	cfSyncer := cloudflare.NewSyncerFromEnv()
-	if cfSyncer.Enabled() {
-		log.Println("[Cloudflare] Đã kích hoạt chế độ tự động đồng bộ Tunnel / DNS / Access")
-	}
+	cfSyncer := cloudflare.NewSyncer(cloudflare.Config{
+		Enabled:         curSet.CFEnabled,
+		APIToken:        curSet.CFAPIToken,
+		AccountID:       curSet.CFAccountID,
+		TunnelID:        curSet.CFTunnelID,
+		ZoneID:          curSet.CFZoneID,
+		DefaultPolicyID: curSet.CFDefaultPolicyID,
+	})
 
 	// 1. Máy chủ nội bộ (chỉ lắng nghe localhost)
 	mux := http.NewServeMux()
@@ -130,10 +224,7 @@ func runSupervisor(ctx context.Context, healthPort string) {
 	mux.HandleFunc("/internal/wake", mgr.WakeHandler)
 	mux.HandleFunc("/internal/sleep", mgr.SleepHandler)
 
-	srv := &http.Server{
-		Addr:    "127.0.0.1:" + healthPort,
-		Handler: mux,
-	}
+	srv := &http.Server{Addr: "127.0.0.1:" + healthPort, Handler: mux}
 	go func() {
 		log.Printf("Supervisor nội bộ lắng nghe tại http://127.0.0.1:%s", healthPort)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -141,7 +232,7 @@ func runSupervisor(ctx context.Context, healthPort string) {
 		}
 	}()
 
-	// 2. Máy chủ Web Dashboard (mặc định :8081, đặt DASHBOARD_ADDR=off để tắt)
+	// 2. Máy chủ Web Dashboard
 	dashAddr := strings.TrimSpace(os.Getenv("DASHBOARD_ADDR"))
 	if dashAddr == "" {
 		dashAddr = ":8081"
@@ -153,11 +244,10 @@ func runSupervisor(ctx context.Context, healthPort string) {
 			elector:  elector,
 			cfSyncer: cfSyncer,
 			mgr:      mgr,
+			watcher:  watcher,
+			st:       st,
 		}
-		dashSrv = &http.Server{
-			Addr:    dashAddr,
-			Handler: dashboard.NewHandler(adapter),
-		}
+		dashSrv = &http.Server{Addr: dashAddr, Handler: dashboard.NewHandler(adapter)}
 		go func() {
 			log.Printf("Web Dashboard lắng nghe tại http://%s", dashAddr)
 			if err := dashSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -169,6 +259,22 @@ func runSupervisor(ctx context.Context, healthPort string) {
 	log.Printf("ts-guardian khởi động (node=%s, instance=%s). Đang tham gia bầu chọn HA...", elector.NodeID(), instance)
 
 	elector.Run(ctx, func(activeCtx context.Context) {
+		// Đọc lại config.json mới nhất từ shared volume khi vừa chiếm quyền ACTIVE (sau failover/reboot)
+		if err := st.Reload(); err != nil {
+			log.Printf("[Store] Lỗi đọc lại config.json: %v", err)
+		} else {
+			latest := st.GetSettings()
+			mgr.SetAuthKey(latest.TSAuthKey)
+			cfSyncer.UpdateConfig(cloudflare.Config{
+				Enabled:         latest.CFEnabled,
+				APIToken:        latest.CFAPIToken,
+				AccountID:       latest.CFAccountID,
+				TunnelID:        latest.CFTunnelID,
+				ZoneID:          latest.CFZoneID,
+				DefaultPolicyID: latest.CFDefaultPolicyID,
+			})
+		}
+
 		onStart := func(cfg docker.ProxyConfig) {
 			mgr.StartWorker(cfg)
 			if cfSyncer.Enabled() && cfg.CFEnable {
