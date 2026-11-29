@@ -18,10 +18,10 @@
     .container { max-width: 1120px; margin: 0 auto; }
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+      gap: 12px; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
     }
     h1 { font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
-    .meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.85rem; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.85rem; }
     .pill {
       background: var(--card); border: 1px solid var(--border);
       padding: 4px 10px; border-radius: 999px; color: var(--muted);
@@ -29,44 +29,74 @@
     .pill strong { color: var(--text); }
     .badge {
       display: inline-block; padding: 2px 8px; border-radius: 6px;
-      font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
+      font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
     }
     .badge-active { background: rgba(34,197,94,0.18); color: var(--green); }
     .badge-passive { background: rgba(245,158,11,0.18); color: var(--amber); }
     .badge-info { background: rgba(56,189,248,0.16); color: var(--blue); }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab {
+      background: var(--card); border: 1px solid var(--border); color: var(--muted);
+      padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem;
+    }
+    .tab.active { border-color: var(--blue); color: var(--blue); background: rgba(56,189,248,0.1); }
+    .panel { display: none; }
+    .panel.active { display: block; }
     .card {
       background: var(--card); border: 1px solid var(--border);
       border-radius: 12px; overflow-x: auto;
     }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
     th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
     tr:last-child td { border-bottom: none; }
     .sub { font-size: 0.78rem; color: var(--muted); display: block; margin-top: 2px; }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; }
     button {
       background: #334155; color: var(--text); border: 1px solid #475569;
-      padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;
+      padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.82rem;
     }
     button:hover { background: #475569; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
+    .btn-primary:hover { background: #0369a1; }
     .btn-wake { border-color: var(--green); color: var(--green); }
     .btn-sleep { border-color: var(--amber); color: var(--amber); }
+    .btn-danger { border-color: var(--red); color: var(--red); }
     .empty { padding: 32px; text-align: center; color: var(--muted); }
+    .form-box { padding: 20px; max-width: 680px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.84rem; color: var(--muted); margin-bottom: 4px; }
+    .field input[type="text"], .field input[type="password"], .field select {
+      width: 100%; padding: 9px 12px; border-radius: 8px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--text); font-size: 0.9rem;
+    }
+    .check-row { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 0.9rem; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2,6,23,0.75);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; padding: 20px;
+    }
+    .modal h2 { font-size: 1.15rem; margin-bottom: 12px; }
+    .mode-switch {
+      display: flex; gap: 8px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     #toast {
       position: fixed; bottom: 20px; right: 20px; background: var(--card);
       border: 1px solid var(--blue); padding: 10px 16px; border-radius: 8px;
-      font-size: 0.85rem; display: none;
+      font-size: 0.85rem; display: none; z-index: 60;
     }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>
-        TS-Guardian
-        <span id="ha-role" class="badge badge-passive">...</span>
-      </h1>
+      <h1>TS-Guardian <span id="ha-role" class="badge badge-passive">...</span></h1>
       <div class="meta">
         <span class="pill">Node: <strong id="node-id">-</strong></span>
         <span class="pill">Instance: <strong id="instance">-</strong></span>
@@ -75,7 +105,14 @@
       </div>
     </header>
 
-    <div class="card">
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('workers', this)">Đang quản lý</button>
+      <button class="tab" onclick="switchTab('discover', this)">Tự động phát hiện</button>
+      <button class="tab" onclick="switchTab('settings', this)">Cài đặt &amp; Token</button>
+    </div>
+
+    <!-- TAB 1: WORKERS -->
+    <div id="tab-workers" class="panel active card">
       <table>
         <thead>
           <tr>
@@ -91,16 +128,225 @@
         </tbody>
       </table>
     </div>
+
+    <!-- TAB 2: AUTO-DISCOVERY -->
+    <div id="tab-discover" class="panel card">
+      <table>
+        <thead>
+          <tr>
+            <th>Container</th>
+            <th>Image &amp; IP</th>
+            <th>Cổng tự dò</th>
+            <th>Trạng thái</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="discover-body">
+          <tr><td colspan="5" class="empty">Đang quét Docker Host...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- TAB 3: SETTINGS -->
+    <div id="tab-settings" class="panel card">
+      <form class="form-box" onsubmit="saveSettings(event)">
+        <h3 style="margin-bottom:12px;">Cấu hình Tailscale &amp; Cloudflare (Lưu vào /data/state/config.json)</h3>
+        <div class="field">
+          <label>Tailscale Auth Key (TS_AUTHKEY) <span id="ts-key-badge" class="badge badge-info"></span></label>
+          <input type="password" id="set-ts-key" placeholder="Để trống nếu giữ nguyên token hiện tại">
+        </div>
+
+        <label class="check-row">
+          <input type="checkbox" id="set-cf-enabled"> Bật tự động đồng bộ Cloudflare (Tunnel + DNS + Access)
+        </label>
+
+        <div class="field">
+          <label>Cloudflare API Token <span id="cf-token-badge" class="badge badge-info"></span></label>
+          <input type="password" id="set-cf-token" placeholder="Để trống nếu giữ nguyên token hiện tại">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Cloudflare Account ID</label>
+            <input type="text" id="set-cf-account" placeholder="Account ID">
+          </div>
+          <div class="field">
+            <label>Cloudflare Tunnel ID</label>
+            <input type="text" id="set-cf-tunnel" placeholder="Tunnel UUID">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Cloudflare Zone ID</label>
+            <input type="text" id="set-cf-zone" placeholder="Zone ID">
+          </div>
+          <div class="field">
+            <label>Default Access Policy ID (Tùy chọn)</label>
+            <input type="text" id="set-cf-policy" placeholder="Policy UUID">
+          </div>
+        </div>
+        <button type="submit" class="btn-primary">Lưu cài đặt</button>
+      </form>
+    </div>
   </div>
+
+  <!-- MODAL THÊM / SỬA CONTAINER -->
+  <div id="add-modal" class="modal-backdrop">
+    <div class="modal">
+      <h2 id="modal-title">Thêm container vào TS-Guardian</h2>
+      <div class="mode-switch">
+        <button type="button" id="btn-mode-simple" class="btn-primary" onclick="setModalMode('simple')">Chế độ đơn giản</button>
+        <button type="button" id="btn-mode-manual" onclick="setModalMode('manual')">Thiết lập thủ công</button>
+      </div>
+      <form onsubmit="submitContainer(event)">
+        <input type="hidden" id="m-cname">
+        <div class="field">
+          <label>Tên miền nội bộ Tailscale (.ts.net)</label>
+          <input type="text" id="m-name" required placeholder="vd: vaultwarden">
+        </div>
+        <div class="field">
+          <label>Tên miền công khai Cloudflare (Tùy chọn - để trống nếu chỉ dùng Tailscale)</label>
+          <input type="text" id="m-cf-host" placeholder="vd: app.tenmien.com">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Cổng nội bộ (Port)</label>
+            <input type="text" id="m-port" required placeholder="vd: 80">
+          </div>
+          <div class="field">
+            <label>Tự ngủ đông sau (Tùy chọn)</label>
+            <input type="text" id="m-sleep" placeholder="vd: 15m, 1h (trống = tắt)">
+          </div>
+        </div>
+
+        <label class="check-row"><input type="checkbox" id="m-whois"> Bật Tailscale WhoIs SSO</label>
+        <label class="check-row"><input type="checkbox" id="m-cf-access"> Bọc bảo vệ Cloudflare Access (khi có tên miền CF)</label>
+
+        <!-- CHẾ ĐỘ THỦ CÔNG / NÂNG CAO -->
+        <div id="manual-fields" style="display:none; margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+          <div class="grid-2">
+            <div class="field">
+              <label>Giao thức Proxy</label>
+              <select id="m-protocol">
+                <option value="http">HTTP / HTTPS (Auto TLS)</option>
+                <option value="tcp">Raw TCP</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Scheme nội bộ</label>
+              <select id="m-scheme">
+                <option value="http">http</option>
+                <option value="https">https</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label>Cloudflare Access Policy ID</label>
+            <input type="text" id="m-cf-policy" placeholder="default hoặc UUID Policy cụ thể">
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" onclick="closeModal()">Hủy</button>
+          <button type="submit" class="btn-primary">Lưu &amp; Kích hoạt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toast"></div>
 
   <script>
     function showToast(msg) {
       const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.style.display = 'block';
+      el.textContent = msg; el.style.display = 'block';
       clearTimeout(el._timer);
-      el._timer = setTimeout(() => { el.style.display = 'none'; }, 3000);
+      el._timer = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + name).classList.add('active');
+      if (name === 'discover') fetchDiscover();
+      if (name === 'settings') fetchSettings();
+    }
+
+    function setModalMode(mode) {
+      const manual = mode === 'manual';
+      document.getElementById('manual-fields').style.display = manual ? 'block' : 'none';
+      document.getElementById('btn-mode-simple').className = manual ? '' : 'btn-primary';
+      document.getElementById('btn-mode-manual').className = manual ? 'btn-primary' : '';
+    }
+
+    function openAddModal(cname, defaultPort) {
+      document.getElementById('modal-title').textContent = 'Thêm "' + cname + '" vào TS-Guardian';
+      document.getElementById('m-cname').value = cname;
+      document.getElementById('m-name').value = cname;
+      document.getElementById('m-port').value = defaultPort || '80';
+      document.getElementById('m-cf-host').value = '';
+      document.getElementById('m-sleep').value = '';
+      document.getElementById('m-whois').checked = false;
+      document.getElementById('m-cf-access').checked = false;
+      document.getElementById('m-protocol').value = 'http';
+      document.getElementById('m-scheme').value = 'http';
+      document.getElementById('m-cf-policy').value = 'default';
+      setModalMode('simple');
+      document.getElementById('add-modal').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('add-modal').classList.remove('open');
+    }
+
+    async function submitContainer(e) {
+      e.preventDefault();
+      const cfHost = document.getElementById('m-cf-host').value.trim();
+      const payload = {
+        container_name: document.getElementById('m-cname').value,
+        name: document.getElementById('m-name').value.trim(),
+        port: document.getElementById('m-port').value.trim(),
+        scheme: document.getElementById('m-scheme').value,
+        protocol: document.getElementById('m-protocol').value,
+        whois_auth: document.getElementById('m-whois').checked,
+        sleep_timeout: document.getElementById('m-sleep').value.trim(),
+        cf_enable: cfHost !== '',
+        cf_hostname: cfHost,
+        cf_access: cfHost !== '' && document.getElementById('m-cf-access').checked,
+        cf_policy: document.getElementById('m-cf-policy').value.trim() || 'default'
+      };
+      try {
+        const res = await fetch('/api/containers', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(await res.text());
+        closeModal();
+        showToast('Đã thêm và kích hoạt ' + payload.name);
+        await fetchStatus();
+        await fetchDiscover();
+      } catch (err) {
+        showToast('Lỗi: ' + err.message);
+      }
+    }
+
+    async function removeContainer(name, id) {
+      try {
+        const res = await fetch('/api/containers?name=' + encodeURIComponent(name) + '&id=' + encodeURIComponent(id), {
+          method: 'DELETE'
+        });
+        if (!res.ok) throw new Error(await res.text());
+        showToast('Đã gỡ ' + name + ' khỏi TS-Guardian');
+        await fetchStatus();
+        await fetchDiscover();
+      } catch (err) {
+        showToast('Lỗi: ' + err.message);
+      }
     }
 
     async function runAction(action, id, name) {
@@ -116,21 +362,13 @@
       }
     }
 
-    function esc(s) {
-      return String(s || '').replace(/[&<>"']/g, c => ({
-        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-      }[c]));
-    }
-
     async function fetchStatus() {
       try {
         const res = await fetch('/api/status');
         const data = await res.json();
-
         document.getElementById('node-id').textContent = data.node_id || '-';
         document.getElementById('instance').textContent = data.instance || '-';
         document.getElementById('cf-status').textContent = data.cloudflare ? 'Enabled' : 'Disabled';
-
         const roleEl = document.getElementById('ha-role');
         roleEl.textContent = (data.role || 'passive').toUpperCase();
         roleEl.className = 'badge ' + (data.role === 'active' ? 'badge-active' : 'badge-passive');
@@ -142,7 +380,7 @@
         if (workers.length === 0) {
           const msg = data.role === 'passive'
             ? 'Node đang ở chế độ dự phòng (PASSIVE), sẵn sàng tiếp quản khi node chính tắt.'
-            : 'Chưa có container nào gắn nhãn tsguardian.enable=true.';
+            : 'Chưa có container nào được quản lý. Chuyển sang tab "Tự động phát hiện" để thêm nhanh.';
           tbody.innerHTML = '<tr><td colspan="5" class="empty">' + msg + '</td></tr>';
           return;
         }
@@ -168,11 +406,81 @@
                 ? '<button class="btn-wake" onclick="runAction(\'wake\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">Wake</button>'
                 : '<button class="btn-sleep" onclick="runAction(\'sleep\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">Sleep</button>') +
               '<button onclick="runAction(\'restart\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">Restart</button>' +
+              '<button class="btn-danger" onclick="removeContainer(\'' + esc(w.container_name) + '\',\'' + esc(w.container_id) + '\')">Gỡ</button>' +
             '</div></td>' +
           '</tr>';
         }).join('');
+      } catch (err) { console.error(err); }
+    }
+
+    async function fetchDiscover() {
+      try {
+        const res = await fetch('/api/discover');
+        const list = await res.json();
+        const tbody = document.getElementById('discover-body');
+        if (!list || list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="empty">Không tìm thấy container nào trên Docker Host.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(c => {
+          const ports = (c.detected_ports && c.detected_ports.length > 0) ? c.detected_ports.join(', ') : '-';
+          const firstPort = (c.detected_ports && c.detected_ports.length > 0) ? c.detected_ports[0] : '80';
+          const stateBadge = c.running
+            ? '<span class="badge badge-active">Running</span>'
+            : '<span class="badge badge-passive">' + esc(c.state) + '</span>';
+          let tag = '';
+          if (c.managed_by_ui) tag = '<span class="badge badge-info">Dashboard</span>';
+          else if (c.managed_by_label) tag = '<span class="badge badge-info">Label</span>';
+
+          return '<tr>' +
+            '<td><strong>' + esc(c.container_name) + '</strong> ' + tag + '</td>' +
+            '<td>' + esc(c.image) + '<span class="sub">' + esc(c.target_ip || 'Không có IP') + '</span></td>' +
+            '<td>' + esc(ports) + '</td>' +
+            '<td>' + stateBadge + '</td>' +
+            '<td><button class="btn-primary" onclick="openAddModal(\'' + esc(c.container_name) + '\',\'' + esc(firstPort) + '\')">' +
+              (c.managed_by_ui ? 'Chỉnh sửa' : '+ Thêm') + '</button></td>' +
+          '</tr>';
+        }).join('');
+      } catch (err) { console.error(err); }
+    }
+
+    async function fetchSettings() {
+      try {
+        const res = await fetch('/api/settings');
+        const s = await res.json();
+        document.getElementById('ts-key-badge').textContent = s.has_ts_authkey ? 'Đã lưu' : 'Chưa đặt';
+        document.getElementById('cf-token-badge').textContent = s.has_cf_api_token ? 'Đã lưu' : 'Chưa đặt';
+        document.getElementById('set-cf-enabled').checked = !!s.cf_enabled;
+        document.getElementById('set-cf-account').value = s.cf_account_id || '';
+        document.getElementById('set-cf-tunnel').value = s.cf_tunnel_id || '';
+        document.getElementById('set-cf-zone').value = s.cf_zone_id || '';
+        document.getElementById('set-cf-policy').value = s.cf_default_policy_id || '';
+        document.getElementById('set-ts-key').value = '';
+        document.getElementById('set-cf-token').value = '';
+      } catch (err) { console.error(err); }
+    }
+
+    async function saveSettings(e) {
+      e.preventDefault();
+      const payload = {
+        ts_authkey: document.getElementById('set-ts-key').value.trim(),
+        cf_enabled: document.getElementById('set-cf-enabled').checked,
+        cf_api_token: document.getElementById('set-cf-token').value.trim(),
+        cf_account_id: document.getElementById('set-cf-account').value.trim(),
+        cf_tunnel_id: document.getElementById('set-cf-tunnel').value.trim(),
+        cf_zone_id: document.getElementById('set-cf-zone').value.trim(),
+        cf_default_policy_id: document.getElementById('set-cf-policy').value.trim()
+      };
+      try {
+        const res = await fetch('/api/settings', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(await res.text());
+        showToast('Đã lưu cài đặt thành công (áp dụng ngay lập tức)');
+        await fetchSettings();
+        await fetchStatus();
       } catch (err) {
-        console.error(err);
+        showToast('Lỗi lưu cài đặt: ' + err.message);
       }
     }
 
