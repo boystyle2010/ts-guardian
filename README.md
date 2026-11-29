@@ -23,14 +23,6 @@
   <img src="https://img.shields.io/badge/platforms-linux%2Famd64%20%7C%20linux%2Farm64-lightgrey" alt="Platforms" />
 </p>
 
-
-[![CI - Build & Test](https://github.com/boystyle2010/ts-guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/boystyle2010/ts-guardian/actions/workflows/ci.yml)
-[![Auto Update Base Images](https://github.com/boystyle2010/ts-guardian/actions/workflows/update-base.yml/badge.svg)](https://github.com/boystyle2010/ts-guardian/actions/workflows/update-base.yml)
-[![Latest Release](https://img.shields.io/github/v/release/boystyle2010/ts-guardian?display_name=tag&sort=semver)](https://github.com/boystyle2010/ts-guardian/releases)
-[![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](https://go.dev/)
-[![Container Image](https://img.shields.io/badge/GHCR-ts--guardian-2496ED?logo=docker&logoColor=white)](https://github.com/boystyle2010/ts-guardian/pkgs/container/ts-guardian)
-![Platforms](https://img.shields.io/badge/platforms-linux%2Famd64%20%7C%20linux%2Farm64-lightgrey)
-
 **TS-Guardian** is a high-availability, fault-isolated Docker proxy written in Go. It automatically exposes Docker containers to your Tailnet via embedded `tsnet` nodes with zero-config HTTPS, synchronizes public routes with Cloudflare Tunnel/DNS/Access, injects Tailscale WhoIs SSO headers, and saves server resources through automatic container sleep and wake-on-request.
 
 ---
