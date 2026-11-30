@@ -268,7 +268,7 @@ PASSIVE_NODE="$OLD_ACTIVE"; PASSIVE_PORT="$OLD_PORT"
 # ==============================================================================
 log_step "LEVEL 9: Tự phục hồi khi bị kẹt file khóa rác (.ha-mutex-${INSTANCE}.lock)"
 # Tạo file mutex rác có thời gian sửa đổi từ 10 giây trước
-docker exec "$ACTIVE_NODE" sh -c "touch -d '10 seconds ago' /data/state/.ha-mutex-${INSTANCE}.lock"
+docker exec "$ACTIVE_NODE" sh -c "touch -t 202001010000 /data/state/.ha-mutex-${INSTANCE}.lock"
 sleep 2
 [ "$(get_role "$ACTIVE_PORT")" = "active" ] || log_fail "Node Active bị rớt quyền vì file mutex rác!"
 [ "$(get_role "$PASSIVE_PORT")" = "passive" ] || log_fail "Phát sinh lỗi HA khi xử lý mutex rác!"
