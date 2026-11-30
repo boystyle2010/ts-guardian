@@ -113,7 +113,7 @@ jobs:
 
             # Đồng bộ lại mã nguồn về đúng commit vừa được ký
             git fetch origin main
-            git checkout "$COMMIT_SHA"
+            git checkout -f "$COMMIT_SHA"
           fi
 
           # Đảm bảo nội dung Release không bị rỗng
