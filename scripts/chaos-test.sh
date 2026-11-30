@@ -317,7 +317,7 @@ log_ok "Auto-Discovery đã tự phát hiện container không nhãn 'app-discov
 # 3. Lưu Token & Cài đặt trực tiếp qua UI API (không dùng .env)
 curl -sf -X POST "http://127.0.0.1:${ACTIVE_PORT}/api/settings" \
   -H "Content-Type: application/json" \
-  -d '{"ts_authkey":"tskey-auth-chaos-persisted","cf_enabled":false}' >/dev/null
+  -d '{"ts_authkey":"dummy-ts-key-auth-chaos-persisted","cf_enabled":false}' >/dev/null
 
 # 4. Thêm app-discovered qua Dashboard (chế độ đơn giản)
 curl -sf -X POST "http://127.0.0.1:${ACTIVE_PORT}/api/containers" \
@@ -329,7 +329,7 @@ wait_until 10 "Active nhận đủ 2 worker (app-normal + app-discovered)" bash 
 log_ok "Đã lưu Token và kích hoạt 'app-discovered' trực tiếp từ Dashboard API"
 
 # 4.5. Xác minh config.json trên ổ đĩa đã mã hóa bằng Argon2id + AES-256-GCM (không lộ plaintext)
-if docker exec "$ACTIVE_NODE" grep -q "tskey-auth-chaos-persisted" /data/state/config.json; then
+if docker exec "$ACTIVE_NODE" grep -q "dummy-ts-key-auth-chaos-persisted" /data/state/config.json; then
   log_fail "LỖI BẢO MẬT: config.json vẫn chứa TS_AUTHKEY dạng plaintext!"
 fi
 docker exec "$ACTIVE_NODE" grep -q "enc:v1:" /data/state/config.json \
