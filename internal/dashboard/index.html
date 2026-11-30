@@ -2,168 +2,536 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>TS-Guardian Dashboard</title>
   <style>
     :root {
-      --bg: #0f172a; --card: #1e293b; --border: #334155;
-      --text: #f1f5f9; --muted: #94a3b8;
-      --green: #22c55e; --amber: #f59e0b; --blue: #38bdf8; --red: #ef4444;
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #172033;
+      --card-hover: #1e293b;
+      --border: #26334d;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 14px;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg); color: var(--text); padding: 24px; line-height: 1.5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px 16px calc(96px + env(safe-area-inset-bottom));
+      min-height: 100vh;
     }
-    .container { max-width: 1120px; margin: 0 auto; }
-    header {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+
+    .container { max-width: 1140px; margin: 0 auto; }
+
+    /* TOP BAR */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
     }
-    h1 { font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
-    .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.85rem; }
-    .pill {
-      background: var(--card); border: 1px solid var(--border);
-      padding: 4px 10px; border-radius: 999px; color: var(--muted);
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
     }
-    .pill strong { color: var(--text); }
-    .badge {
-      display: inline-block; padding: 2px 8px; border-radius: 6px;
-      font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
+    .brand-icon {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(14, 165, 233, 0.3);
     }
-    .badge-active { background: rgba(34,197,94,0.18); color: var(--green); }
-    .badge-passive { background: rgba(245,158,11,0.18); color: var(--amber); }
-    .badge-info { background: rgba(56,189,248,0.16); color: var(--blue); }
-    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand-title h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      flex-shrink: 0;
+    }
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .lang-btn.active {
+      background: var(--accent-strong);
+      color: #fff;
+    }
+
+    /* STATS GRID */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      min-width: 0;
+    }
+    .stat-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .stat-value {
+      font-size: 0.95rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* SEGMENTED TABS */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 16px;
+    }
     .tab {
-      background: var(--card); border: 1px solid var(--border); color: var(--muted);
-      padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 10px 8px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.86rem;
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .tab.active { border-color: var(--blue); color: var(--blue); background: rgba(56,189,248,0.1); }
+    .tab.active {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
     .panel { display: none; }
     .panel.active { display: block; }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; overflow-x: auto;
+
+    /* TOOLBAR */
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+    .search-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+
+    /* BADGES */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .badge-active { background: rgba(34, 197, 94, 0.15); color: var(--green); }
+    .badge-passive { background: rgba(245, 158, 11, 0.15); color: var(--amber); }
+    .badge-info { background: rgba(56, 189, 248, 0.15); color: var(--accent); }
+    .badge-muted { background: rgba(148, 163, 184, 0.14); color: var(--muted); }
+
+    /* BUTTONS */
+    button {
+      font-family: inherit;
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      padding: 8px 13px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 0.83rem;
+      font-weight: 600;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: #334155; }
+    .btn-primary { background: var(--accent-strong); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-wake { border-color: rgba(34, 197, 94, 0.5); color: var(--green); background: rgba(34, 197, 94, 0.08); }
+    .btn-sleep { border-color: rgba(245, 158, 11, 0.5); color: var(--amber); background: rgba(245, 158, 11, 0.08); }
+    .btn-danger { border-color: rgba(239, 68, 68, 0.5); color: var(--red); background: rgba(239, 68, 68, 0.08); }
+
+    /* DESKTOP TABLE */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
     }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    th, td { text-align: left; padding: 13px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: rgba(15, 23, 42, 0.6);
+    }
     tr:last-child td { border-bottom: none; }
-    .sub { font-size: 0.78rem; color: var(--muted); display: block; margin-top: 2px; }
+    tbody tr:hover { background: rgba(30, 41, 59, 0.45); }
+
+    .sub { font-size: 0.78rem; color: var(--muted); display: block; margin-top: 2px; word-break: break-all; }
+    .port-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .port-chip {
+      background: rgba(148, 163, 184, 0.12);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--text);
+    }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-    button {
-      background: #334155; color: var(--text); border: 1px solid #475569;
-      padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.82rem;
+    .empty-box {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.92rem;
     }
-    button:hover { background: #475569; }
-    .btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
-    .btn-primary:hover { background: #0369a1; }
-    .btn-wake { border-color: var(--green); color: var(--green); }
-    .btn-sleep { border-color: var(--amber); color: var(--amber); }
-    .btn-danger { border-color: var(--red); color: var(--red); }
-    .empty { padding: 32px; text-align: center; color: var(--muted); }
-    .form-box { padding: 20px; max-width: 680px; }
+
+    /* MOBILE CARDS (Hidden on desktop) */
+    .card-list { display: none; flex-direction: column; gap: 12px; }
+    .item-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .item-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      word-break: break-word;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .item-meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      padding: 10px 0;
+      border-top: 1px solid rgba(38, 51, 77, 0.7);
+      border-bottom: 1px solid rgba(38, 51, 77, 0.7);
+      font-size: 0.82rem;
+    }
+    .meta-cell.full { grid-column: 1 / -1; }
+    .meta-k { font-size: 0.7rem; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+    .meta-v { color: var(--text); word-break: break-word; }
+    .item-actions { display: flex; gap: 8px; }
+    .item-actions button { flex: 1; padding: 9px 10px; text-align: center; }
+
+    /* FORMS & SETTINGS */
+    .form-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      max-width: 720px;
+    }
+    .form-section-title { font-size: 1rem; font-weight: 700; margin-bottom: 14px; }
     .field { margin-bottom: 14px; }
-    .field label { display: block; font-size: 0.84rem; color: var(--muted); margin-bottom: 4px; }
-    .field input[type="text"], .field input[type="password"], .field select {
-      width: 100%; padding: 9px 12px; border-radius: 8px;
-      background: var(--bg); border: 1px solid var(--border); color: var(--text); font-size: 0.9rem;
+    .field label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.83rem;
+      color: var(--muted);
+      margin-bottom: 6px;
     }
-    .check-row { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 0.9rem; }
+    .field input[type="text"],
+    .field input[type="password"],
+    .field select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.92rem;
+      outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 12px 0;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .check-row input { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    /* MODAL */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(2,6,23,0.75);
-      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; padding: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px;
     }
-    .modal h2 { font-size: 1.15rem; margin-bottom: 12px; }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+    .modal-head h2 { font-size: 1.08rem; word-break: break-word; }
     .mode-switch {
-      display: flex; gap: 8px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
     }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .mode-switch button { border: none; background: transparent; color: var(--muted); padding: 8px; }
+    .mode-switch button.active { background: var(--accent-strong); color: #fff; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+    /* TOAST */
     #toast {
-      position: fixed; bottom: 20px; right: 20px; background: var(--card);
-      border: 1px solid var(--blue); padding: 10px 16px; border-radius: 8px;
-      font-size: 0.85rem; display: none; z-index: 60;
+      position: fixed;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0f172a;
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      display: none;
+      z-index: 60;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+
+    /* MOBILE BREAKPOINT */
+    @media (max-width: 768px) {
+      body { padding: 14px 12px calc(104px + env(safe-area-inset-bottom)); }
+      .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .table-wrap { display: none; }
+      .card-list { display: flex; }
+      .grid-2 { grid-template-columns: 1fr; gap: 0; }
+      .modal-backdrop { align-items: flex-end; padding: 0; }
+      .modal {
+        border-radius: 18px 18px 0 0;
+        max-height: 88vh;
+        padding: 18px 16px calc(22px + env(safe-area-inset-bottom));
+      }
+      .modal-footer button { flex: 1; padding: 11px; }
     }
   </style>
 </head>
 <body>
   <div class="container">
-    <header>
-      <h1>TS-Guardian <span id="ha-role" class="badge badge-passive">...</span></h1>
-      <div class="meta">
-        <span class="pill">Node: <strong id="node-id">-</strong></span>
-        <span class="pill">Instance: <strong id="instance">-</strong></span>
-        <span class="pill">Cloudflare: <strong id="cf-status">-</strong></span>
-        <span class="pill">Workers: <strong id="worker-count">0</strong></span>
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+        </div>
+        <div class="brand-title">
+          <h1>TS-Guardian</h1>
+          <span id="ha-role" class="badge badge-passive">...</span>
+        </div>
       </div>
-    </header>
+
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" id="lang-vi" class="lang-btn" onclick="setLang('vi')">VI</button>
+        <button type="button" id="lang-en" class="lang-btn" onclick="setLang('en')">EN</button>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="stat_node">Node</div>
+        <div class="stat-value" id="node-id">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="stat_instance">Instance</div>
+        <div class="stat-value" id="instance">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Cloudflare</div>
+        <div class="stat-value" id="cf-status">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="stat_workers">Workers</div>
+        <div class="stat-value" id="worker-count">0</div>
+      </div>
+    </div>
 
     <div class="tabs">
-      <button class="tab active" onclick="switchTab('workers', this)">Đang quản lý</button>
-      <button class="tab" onclick="switchTab('discover', this)">Tự động phát hiện</button>
-      <button class="tab" onclick="switchTab('settings', this)">Cài đặt &amp; Token</button>
+      <button type="button" class="tab active" data-tab="workers" onclick="switchTab('workers', this)" data-i18n="tab_workers">Đang quản lý</button>
+      <button type="button" class="tab" data-tab="discover" onclick="switchTab('discover', this)" data-i18n="tab_discover">Khám phá</button>
+      <button type="button" class="tab" data-tab="settings" onclick="switchTab('settings', this)" data-i18n="tab_settings">Cài đặt</button>
     </div>
 
     <!-- TAB 1: WORKERS -->
-    <div id="tab-workers" class="panel active card">
-      <table>
-        <thead>
-          <tr>
-            <th>Node Tailscale</th>
-            <th>Đích &amp; Giao thức</th>
-            <th>Cloudflare</th>
-            <th>Trạng thái</th>
-            <th>Điều khiển</th>
-          </tr>
-        </thead>
-        <tbody id="workers-body">
-          <tr><td colspan="5" class="empty">Đang tải dữ liệu...</td></tr>
-        </tbody>
-      </table>
+    <div id="tab-workers" class="panel active">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="col_ts_node">Node Tailscale</th>
+              <th data-i18n="col_target">Đích &amp; Giao thức</th>
+              <th>Cloudflare</th>
+              <th data-i18n="col_status">Trạng thái</th>
+              <th data-i18n="col_actions">Điều khiển</th>
+            </tr>
+          </thead>
+          <tbody id="workers-table"></tbody>
+        </table>
+      </div>
+      <div id="workers-cards" class="card-list"></div>
     </div>
 
-    <!-- TAB 2: AUTO-DISCOVERY -->
-    <div id="tab-discover" class="panel card">
-      <table>
-        <thead>
-          <tr>
-            <th>Container</th>
-            <th>Image &amp; IP</th>
-            <th>Cổng tự dò</th>
-            <th>Trạng thái</th>
-            <th>Thao tác</th>
-          </tr>
-        </thead>
-        <tbody id="discover-body">
-          <tr><td colspan="5" class="empty">Đang quét Docker Host...</td></tr>
-        </tbody>
-      </table>
+    <!-- TAB 2: DISCOVER -->
+    <div id="tab-discover" class="panel">
+      <div class="toolbar">
+        <input type="text" id="discover-search" class="search-input" oninput="renderDiscover()" data-i18n-placeholder="search_placeholder" placeholder="Tìm container hoặc image...">
+        <button type="button" onclick="fetchDiscover(true)" data-i18n="btn_refresh">Làm mới</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Container</th>
+              <th data-i18n="col_image_ip">Image &amp; IP</th>
+              <th data-i18n="col_ports">Cổng tự dò</th>
+              <th data-i18n="col_status">Trạng thái</th>
+              <th data-i18n="col_actions">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="discover-table"></tbody>
+        </table>
+      </div>
+      <div id="discover-cards" class="card-list"></div>
     </div>
 
     <!-- TAB 3: SETTINGS -->
-    <div id="tab-settings" class="panel card">
-      <form class="form-box" onsubmit="saveSettings(event)">
-        <h3 style="margin-bottom:12px;">Cấu hình Tailscale &amp; Cloudflare (Lưu vào /data/state/config.json)</h3>
+    <div id="tab-settings" class="panel">
+      <form class="form-card" onsubmit="saveSettings(event)">
+        <div class="form-section-title" data-i18n="settings_title">Cấu hình Tailscale &amp; Cloudflare</div>
         <div class="field">
-          <label>Tailscale Auth Key (TS_AUTHKEY) <span id="ts-key-badge" class="badge badge-info"></span></label>
-          <input type="password" id="set-ts-key" placeholder="Để trống nếu giữ nguyên token hiện tại">
+          <label>
+            <span>Tailscale Auth Key (TS_AUTHKEY)</span>
+            <span id="ts-key-badge" class="badge badge-muted"></span>
+          </label>
+          <input type="password" id="set-ts-key" data-i18n-placeholder="keep_token" placeholder="Để trống nếu giữ nguyên token hiện tại">
         </div>
 
         <label class="check-row">
-          <input type="checkbox" id="set-cf-enabled"> Bật tự động đồng bộ Cloudflare (Tunnel + DNS + Access)
+          <input type="checkbox" id="set-cf-enabled">
+          <span data-i18n="cf_enable_label">Bật tự động đồng bộ Cloudflare (Tunnel + DNS + Access)</span>
         </label>
 
         <div class="field">
-          <label>Cloudflare API Token <span id="cf-token-badge" class="badge badge-info"></span></label>
-          <input type="password" id="set-cf-token" placeholder="Để trống nếu giữ nguyên token hiện tại">
+          <label>
+            <span>Cloudflare API Token</span>
+            <span id="cf-token-badge" class="badge badge-muted"></span>
+          </label>
+          <input type="password" id="set-cf-token" data-i18n-placeholder="keep_token" placeholder="Để trống nếu giữ nguyên token hiện tại">
         </div>
+
         <div class="grid-2">
           <div class="field">
             <label>Cloudflare Account ID</label>
@@ -174,65 +542,75 @@
             <input type="text" id="set-cf-tunnel" placeholder="Tunnel UUID">
           </div>
         </div>
+
         <div class="grid-2">
           <div class="field">
             <label>Cloudflare Zone ID</label>
             <input type="text" id="set-cf-zone" placeholder="Zone ID">
           </div>
           <div class="field">
-            <label>Default Access Policy ID (Tùy chọn)</label>
+            <label data-i18n="cf_policy_opt">Default Access Policy ID (Tùy chọn)</label>
             <input type="text" id="set-cf-policy" placeholder="Policy UUID">
           </div>
         </div>
-        <button type="submit" class="btn-primary">Lưu cài đặt</button>
+
+        <button type="submit" class="btn-primary" style="width:100%; padding:11px;" data-i18n="btn_save_settings">Lưu cài đặt</button>
       </form>
     </div>
   </div>
 
-  <!-- MODAL THÊM / SỬA CONTAINER -->
-  <div id="add-modal" class="modal-backdrop">
+  <!-- MODAL ADD / EDIT CONTAINER -->
+  <div id="add-modal" class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal">
-      <h2 id="modal-title">Thêm container vào TS-Guardian</h2>
+      <div class="modal-head">
+        <h2 id="modal-title"></h2>
+        <button type="button" onclick="closeModal()" style="padding:5px 10px;">✕</button>
+      </div>
       <div class="mode-switch">
-        <button type="button" id="btn-mode-simple" class="btn-primary" onclick="setModalMode('simple')">Chế độ đơn giản</button>
-        <button type="button" id="btn-mode-manual" onclick="setModalMode('manual')">Thiết lập thủ công</button>
+        <button type="button" id="btn-mode-simple" class="active" onclick="setModalMode('simple')" data-i18n="mode_simple">Đơn giản</button>
+        <button type="button" id="btn-mode-manual" onclick="setModalMode('manual')" data-i18n="mode_manual">Thủ công</button>
       </div>
       <form onsubmit="submitContainer(event)">
         <input type="hidden" id="m-cname">
         <div class="field">
-          <label>Tên miền nội bộ Tailscale (.ts.net)</label>
+          <label data-i18n="lbl_ts_name">Tên miền nội bộ Tailscale (.ts.net)</label>
           <input type="text" id="m-name" required placeholder="vd: vaultwarden">
         </div>
         <div class="field">
-          <label>Tên miền công khai Cloudflare (Tùy chọn - để trống nếu chỉ dùng Tailscale)</label>
-          <input type="text" id="m-cf-host" placeholder="vd: app.tenmien.com">
+          <label data-i18n="lbl_cf_host">Tên miền công khai Cloudflare (Tùy chọn)</label>
+          <input type="text" id="m-cf-host" placeholder="vd: app.example.com">
         </div>
         <div class="grid-2">
           <div class="field">
-            <label>Cổng nội bộ (Port)</label>
-            <input type="text" id="m-port" required placeholder="vd: 80">
+            <label data-i18n="lbl_port">Cổng nội bộ (Port)</label>
+            <input type="text" id="m-port" required placeholder="80">
           </div>
           <div class="field">
-            <label>Tự ngủ đông sau (Tùy chọn)</label>
-            <input type="text" id="m-sleep" placeholder="vd: 15m, 1h (trống = tắt)">
+            <label data-i18n="lbl_sleep">Tự ngủ đông sau (Tùy chọn)</label>
+            <input type="text" id="m-sleep" placeholder="15m, 1h">
           </div>
         </div>
 
-        <label class="check-row"><input type="checkbox" id="m-whois"> Bật Tailscale WhoIs SSO</label>
-        <label class="check-row"><input type="checkbox" id="m-cf-access"> Bọc bảo vệ Cloudflare Access (khi có tên miền CF)</label>
+        <label class="check-row">
+          <input type="checkbox" id="m-whois">
+          <span data-i18n="lbl_whois">Bật Tailscale WhoIs SSO</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="m-cf-access">
+          <span data-i18n="lbl_cf_access">Bọc bảo vệ Cloudflare Access (khi có tên miền CF)</span>
+        </label>
 
-        <!-- CHẾ ĐỘ THỦ CÔNG / NÂNG CAO -->
         <div id="manual-fields" style="display:none; margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
           <div class="grid-2">
             <div class="field">
-              <label>Giao thức Proxy</label>
+              <label data-i18n="lbl_protocol">Giao thức Proxy</label>
               <select id="m-protocol">
                 <option value="http">HTTP / HTTPS (Auto TLS)</option>
                 <option value="tcp">Raw TCP</option>
               </select>
             </div>
             <div class="field">
-              <label>Scheme nội bộ</label>
+              <label data-i18n="lbl_scheme">Scheme nội bộ</label>
               <select id="m-scheme">
                 <option value="http">http</option>
                 <option value="https">https</option>
@@ -241,13 +619,13 @@
           </div>
           <div class="field">
             <label>Cloudflare Access Policy ID</label>
-            <input type="text" id="m-cf-policy" placeholder="default hoặc UUID Policy cụ thể">
+            <input type="text" id="m-cf-policy" placeholder="default">
           </div>
         </div>
 
         <div class="modal-footer">
-          <button type="button" onclick="closeModal()">Hủy</button>
-          <button type="submit" class="btn-primary">Lưu &amp; Kích hoạt</button>
+          <button type="button" onclick="closeModal()" data-i18n="btn_cancel">Hủy</button>
+          <button type="submit" class="btn-primary" data-i18n="btn_activate">Lưu &amp; Kích hoạt</button>
         </div>
       </form>
     </div>
@@ -256,11 +634,109 @@
   <div id="toast"></div>
 
   <script>
+    const I18N = {
+      vi: {
+        stat_node: 'Node', stat_instance: 'Cụm', stat_workers: 'Workers',
+        tab_workers: 'Đang quản lý', tab_discover: 'Khám phá', tab_settings: 'Cài đặt',
+        col_ts_node: 'Node Tailscale', col_target: 'Đích & Giao thức', col_status: 'Trạng thái',
+        col_actions: 'Thao tác', col_image_ip: 'Image & IP', col_ports: 'Cổng tự dò',
+        search_placeholder: 'Tìm tên container hoặc image...', btn_refresh: 'Làm mới',
+        settings_title: 'Cấu hình Tailscale & Cloudflare (mã hóa trong config.json)',
+        keep_token: 'Để trống nếu giữ nguyên token hiện tại',
+        cf_enable_label: 'Bật tự động đồng bộ Cloudflare (Tunnel + DNS + Access)',
+        cf_policy_opt: 'Default Access Policy ID (Tùy chọn)',
+        btn_save_settings: 'Lưu cài đặt',
+        mode_simple: 'Đơn giản', mode_manual: 'Thủ công',
+        lbl_ts_name: 'Tên miền nội bộ Tailscale (.ts.net)',
+        lbl_cf_host: 'Tên miền công khai Cloudflare (Tùy chọn)',
+        lbl_port: 'Cổng nội bộ (Port)', lbl_sleep: 'Tự ngủ đông sau (Tùy chọn)',
+        lbl_whois: 'Bật Tailscale WhoIs SSO',
+        lbl_cf_access: 'Bọc bảo vệ Cloudflare Access (khi có tên miền CF)',
+        lbl_protocol: 'Giao thức Proxy', lbl_scheme: 'Scheme nội bộ',
+        btn_cancel: 'Hủy', btn_activate: 'Lưu & Kích hoạt',
+        btn_add: '+ Thêm', btn_edit: 'Sửa', btn_remove: 'Gỡ',
+        btn_wake: 'Đánh thức', btn_sleep: 'Ngủ đông', btn_restart: 'Khởi động lại',
+        status_enabled: 'Đang bật', status_disabled: 'Đang tắt',
+        status_saved: 'Đã lưu', status_unset: 'Chưa đặt',
+        status_running: 'Đang chạy', status_sleeping: 'Đang ngủ',
+        no_ip: 'Không có IP', off: 'Tắt', restarts: 'Khởi động lại',
+        passive_empty: 'Node đang ở chế độ dự phòng (PASSIVE), sẵn sàng tiếp quản khi node chính tắt.',
+        active_empty: 'Chưa có container nào được quản lý. Mở tab "Khám phá" để thêm nhanh.',
+        discover_empty: 'Không tìm thấy container nào phù hợp.',
+        modal_add_title: 'Cấu hình container: ',
+        toast_saved: 'Đã lưu & kích hoạt ', toast_removed: 'Đã gỡ ',
+        toast_action: 'Đã gửi lệnh ', toast_settings_saved: 'Đã lưu cài đặt thành công',
+        toast_refreshed: 'Đã cập nhật danh sách container', toast_err: 'Lỗi: '
+      },
+      en: {
+        stat_node: 'Node', stat_instance: 'Instance', stat_workers: 'Workers',
+        tab_workers: 'Managed', tab_discover: 'Discover', tab_settings: 'Settings',
+        col_ts_node: 'Tailscale Node', col_target: 'Target & Protocol', col_status: 'Status',
+        col_actions: 'Actions', col_image_ip: 'Image & IP', col_ports: 'Detected Ports',
+        search_placeholder: 'Search container or image...', btn_refresh: 'Refresh',
+        settings_title: 'Tailscale & Cloudflare Settings (encrypted in config.json)',
+        keep_token: 'Leave blank to keep existing token',
+        cf_enable_label: 'Enable automatic Cloudflare sync (Tunnel + DNS + Access)',
+        cf_policy_opt: 'Default Access Policy ID (Optional)',
+        btn_save_settings: 'Save Settings',
+        mode_simple: 'Simple', mode_manual: 'Manual',
+        lbl_ts_name: 'Tailscale Internal Hostname (.ts.net)',
+        lbl_cf_host: 'Cloudflare Public Domain (Optional)',
+        lbl_port: 'Internal Port', lbl_sleep: 'Auto-sleep Timeout (Optional)',
+        lbl_whois: 'Enable Tailscale WhoIs SSO',
+        lbl_cf_access: 'Protect with Cloudflare Access (when CF domain set)',
+        lbl_protocol: 'Proxy Protocol', lbl_scheme: 'Internal Scheme',
+        btn_cancel: 'Cancel', btn_activate: 'Save & Activate',
+        btn_add: '+ Add', btn_edit: 'Edit', btn_remove: 'Remove',
+        btn_wake: 'Wake', btn_sleep: 'Sleep', btn_restart: 'Restart',
+        status_enabled: 'Enabled', status_disabled: 'Disabled',
+        status_saved: 'Saved', status_unset: 'Not set',
+        status_running: 'Running', status_sleeping: 'Sleeping',
+        no_ip: 'No IP', off: 'Off', restarts: 'Restarts',
+        passive_empty: 'Node is in standby (PASSIVE) mode, ready to take over if the primary node goes down.',
+        active_empty: 'No managed containers yet. Open the "Discover" tab to add one.',
+        discover_empty: 'No matching containers found.',
+        modal_add_title: 'Configure container: ',
+        toast_saved: 'Saved & activated ', toast_removed: 'Removed ',
+        toast_action: 'Sent command ', toast_settings_saved: 'Settings saved successfully',
+        toast_refreshed: 'Container list refreshed', toast_err: 'Error: '
+      }
+    };
+
+    let currentLang = localStorage.getItem('tsg_lang') || ((navigator.language || '').startsWith('en') ? 'en' : 'vi');
+    let lastStatus = null;
+    let lastDiscover = [];
+    let lastSettings = null;
+
+    function t(key) {
+      return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+    }
+
+    function setLang(lang) {
+      currentLang = lang === 'en' ? 'en' : 'vi';
+      localStorage.setItem('tsg_lang', currentLang);
+      document.documentElement.lang = currentLang;
+      document.getElementById('lang-vi').classList.toggle('active', currentLang === 'vi');
+      document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        el.textContent = t(el.getAttribute('data-i18n'));
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        el.placeholder = t(el.getAttribute('data-i18n-placeholder'));
+      });
+
+      if (lastStatus) renderStatus();
+      renderDiscover();
+      if (lastSettings) renderSettingsBadges();
+    }
+
     function showToast(msg) {
       const el = document.getElementById('toast');
-      el.textContent = msg; el.style.display = 'block';
+      el.textContent = msg;
+      el.style.display = 'block';
       clearTimeout(el._timer);
-      el._timer = setTimeout(() => { el.style.display = 'none'; }, 3200);
+      el._timer = setTimeout(() => { el.style.display = 'none'; }, 3000);
     }
 
     function esc(s) {
@@ -270,23 +746,23 @@
     }
 
     function switchTab(name, btn) {
-      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(el => el.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById('tab-' + name).classList.add('active');
-      if (name === 'discover') fetchDiscover();
+      if (name === 'discover') fetchDiscover(false);
       if (name === 'settings') fetchSettings();
     }
 
     function setModalMode(mode) {
       const manual = mode === 'manual';
       document.getElementById('manual-fields').style.display = manual ? 'block' : 'none';
-      document.getElementById('btn-mode-simple').className = manual ? '' : 'btn-primary';
-      document.getElementById('btn-mode-manual').className = manual ? 'btn-primary' : '';
+      document.getElementById('btn-mode-simple').classList.toggle('active', !manual);
+      document.getElementById('btn-mode-manual').classList.toggle('active', manual);
     }
 
     function openAddModal(cname, defaultPort) {
-      document.getElementById('modal-title').textContent = 'Thêm "' + cname + '" vào TS-Guardian';
+      document.getElementById('modal-title').textContent = t('modal_add_title') + cname;
       document.getElementById('m-cname').value = cname;
       document.getElementById('m-name').value = cname;
       document.getElementById('m-port').value = defaultPort || '80';
@@ -327,11 +803,11 @@
         });
         if (!res.ok) throw new Error(await res.text());
         closeModal();
-        showToast('Đã thêm và kích hoạt ' + payload.name);
+        showToast(t('toast_saved') + payload.name);
         await fetchStatus();
-        await fetchDiscover();
+        await fetchDiscover(false);
       } catch (err) {
-        showToast('Lỗi: ' + err.message);
+        showToast(t('toast_err') + err.message);
       }
     }
 
@@ -341,11 +817,11 @@
           method: 'DELETE'
         });
         if (!res.ok) throw new Error(await res.text());
-        showToast('Đã gỡ ' + name + ' khỏi TS-Guardian');
+        showToast(t('toast_removed') + name);
         await fetchStatus();
-        await fetchDiscover();
+        await fetchDiscover(false);
       } catch (err) {
-        showToast('Lỗi: ' + err.message);
+        showToast(t('toast_err') + err.message);
       }
     }
 
@@ -355,106 +831,200 @@
           method: 'POST'
         });
         if (!res.ok) throw new Error(await res.text());
-        showToast('Đã gửi lệnh "' + action + '" cho ' + name);
+        showToast(t('toast_action') + action + ' → ' + name);
         await fetchStatus();
       } catch (err) {
-        showToast('Lỗi: ' + err.message);
+        showToast(t('toast_err') + err.message);
       }
     }
 
     async function fetchStatus() {
       try {
         const res = await fetch('/api/status');
-        const data = await res.json();
-        document.getElementById('node-id').textContent = data.node_id || '-';
-        document.getElementById('instance').textContent = data.instance || '-';
-        document.getElementById('cf-status').textContent = data.cloudflare ? 'Enabled' : 'Disabled';
-        const roleEl = document.getElementById('ha-role');
-        roleEl.textContent = (data.role || 'passive').toUpperCase();
-        roleEl.className = 'badge ' + (data.role === 'active' ? 'badge-active' : 'badge-passive');
-
-        const workers = data.workers || [];
-        document.getElementById('worker-count').textContent = workers.length;
-
-        const tbody = document.getElementById('workers-body');
-        if (workers.length === 0) {
-          const msg = data.role === 'passive'
-            ? 'Node đang ở chế độ dự phòng (PASSIVE), sẵn sàng tiếp quản khi node chính tắt.'
-            : 'Chưa có container nào được quản lý. Chuyển sang tab "Tự động phát hiện" để thêm nhanh.';
-          tbody.innerHTML = '<tr><td colspan="5" class="empty">' + msg + '</td></tr>';
-          return;
-        }
-
-        tbody.innerHTML = workers.map(w => {
-          const statusBadge = w.sleeping
-            ? '<span class="badge badge-passive">Sleeping</span>'
-            : '<span class="badge badge-active">Running</span>';
-          const whois = w.whois_auth ? ' <span class="badge badge-info">WhoIs SSO</span>' : '';
-          const cfCol = w.cf_enable
-            ? esc(w.cf_hostname) + (w.cf_access ? ' <span class="badge badge-info">Access</span>' : '')
-            : '<span class="sub">Tắt</span>';
-          const sleepMeta = w.sleep_timeout ? '<span class="sub">Auto-sleep: ' + esc(w.sleep_timeout) + '</span>' : '';
-          const restartMeta = '<span class="sub">Restarts: ' + (w.restarts || 0) + '</span>';
-
-          return '<tr>' +
-            '<td><strong>' + esc(w.name) + '.ts.net</strong>' + whois + '<span class="sub">' + esc(w.container_name) + '</span></td>' +
-            '<td>' + esc((w.protocol || 'http').toUpperCase()) + ' :' + esc(w.port) + '<span class="sub">' + esc(w.target_ip || 'Đang ngủ') + '</span></td>' +
-            '<td>' + cfCol + '</td>' +
-            '<td>' + statusBadge + sleepMeta + restartMeta + '</td>' +
-            '<td><div class="actions">' +
-              (w.sleeping
-                ? '<button class="btn-wake" onclick="runAction(\'wake\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">Wake</button>'
-                : '<button class="btn-sleep" onclick="runAction(\'sleep\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">Sleep</button>') +
-              '<button onclick="runAction(\'restart\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">Restart</button>' +
-              '<button class="btn-danger" onclick="removeContainer(\'' + esc(w.container_name) + '\',\'' + esc(w.container_id) + '\')">Gỡ</button>' +
-            '</div></td>' +
-          '</tr>';
-        }).join('');
+        lastStatus = await res.json();
+        renderStatus();
       } catch (err) { console.error(err); }
     }
 
-    async function fetchDiscover() {
+    function renderStatus() {
+      const data = lastStatus || {};
+      document.getElementById('node-id').textContent = data.node_id || '-';
+      document.getElementById('instance').textContent = data.instance || '-';
+      document.getElementById('cf-status').textContent = data.cloudflare ? t('status_enabled') : t('status_disabled');
+
+      const roleEl = document.getElementById('ha-role');
+      roleEl.textContent = (data.role || 'passive').toUpperCase();
+      roleEl.className = 'badge ' + (data.role === 'active' ? 'badge-active' : 'badge-passive');
+
+      const workers = data.workers || [];
+      document.getElementById('worker-count').textContent = workers.length;
+
+      const tbody = document.getElementById('workers-table');
+      const cards = document.getElementById('workers-cards');
+
+      if (workers.length === 0) {
+        const msg = data.role === 'passive' ? t('passive_empty') : t('active_empty');
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px;">' + esc(msg) + '</td></tr>';
+        cards.innerHTML = '<div class="empty-box">' + esc(msg) + '</div>';
+        return;
+      }
+
+      tbody.innerHTML = workers.map(w => {
+        const stBadge = w.sleeping
+          ? '<span class="badge badge-passive">' + t('status_sleeping') + '</span>'
+          : '<span class="badge badge-active">' + t('status_running') + '</span>';
+        const whois = w.whois_auth ? ' <span class="badge badge-info">WhoIs</span>' : '';
+        const cfCol = w.cf_enable
+          ? esc(w.cf_hostname) + (w.cf_access ? ' <span class="badge badge-info">Access</span>' : '')
+          : '<span class="sub">' + t('off') + '</span>';
+        const sleepMeta = w.sleep_timeout ? '<span class="sub">Auto-sleep: ' + esc(w.sleep_timeout) + '</span>' : '';
+
+        return '<tr>' +
+          '<td><strong>' + esc(w.name) + '.ts.net</strong>' + whois + '<span class="sub">' + esc(w.container_name) + '</span></td>' +
+          '<td>' + esc((w.protocol || 'http').toUpperCase()) + ' :' + esc(w.port) + '<span class="sub">' + esc(w.target_ip || t('status_sleeping')) + '</span></td>' +
+          '<td>' + cfCol + '</td>' +
+          '<td>' + stBadge + sleepMeta + '<span class="sub">' + t('restarts') + ': ' + (w.restarts || 0) + '</span></td>' +
+          '<td><div class="actions">' +
+            (w.sleeping
+              ? '<button class="btn-wake" onclick="runAction(\'wake\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">' + t('btn_wake') + '</button>'
+              : '<button class="btn-sleep" onclick="runAction(\'sleep\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">' + t('btn_sleep') + '</button>') +
+            '<button onclick="runAction(\'restart\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">' + t('btn_restart') + '</button>' +
+            '<button class="btn-danger" onclick="removeContainer(\'' + esc(w.container_name) + '\',\'' + esc(w.container_id) + '\')">' + t('btn_remove') + '</button>' +
+          '</div></td>' +
+        '</tr>';
+      }).join('');
+
+      cards.innerHTML = workers.map(w => {
+        const stBadge = w.sleeping
+          ? '<span class="badge badge-passive">' + t('status_sleeping') + '</span>'
+          : '<span class="badge badge-active">' + t('status_running') + '</span>';
+        const whois = w.whois_auth ? '<span class="badge badge-info">WhoIs</span>' : '';
+        const cfVal = w.cf_enable
+          ? esc(w.cf_hostname) + (w.cf_access ? ' (Access)' : '')
+          : t('off');
+
+        return '<div class="item-card">' +
+          '<div class="item-head">' +
+            '<div><div class="item-title">' + esc(w.name) + '.ts.net ' + whois + '</div><span class="sub">' + esc(w.container_name) + '</span></div>' +
+            stBadge +
+          '</div>' +
+          '<div class="item-meta">' +
+            '<div class="meta-cell"><div class="meta-k">' + t('col_target') + '</div><div class="meta-v">' + esc((w.protocol || 'http').toUpperCase()) + ' :' + esc(w.port) + '</div></div>' +
+            '<div class="meta-cell"><div class="meta-k">IP</div><div class="meta-v">' + esc(w.target_ip || t('status_sleeping')) + '</div></div>' +
+            '<div class="meta-cell"><div class="meta-k">Cloudflare</div><div class="meta-v">' + cfVal + '</div></div>' +
+            '<div class="meta-cell"><div class="meta-k">' + t('restarts') + '</div><div class="meta-v">' + (w.restarts || 0) + (w.sleep_timeout ? ' · ' + esc(w.sleep_timeout) : '') + '</div></div>' +
+          '</div>' +
+          '<div class="item-actions">' +
+            (w.sleeping
+              ? '<button class="btn-wake" onclick="runAction(\'wake\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">' + t('btn_wake') + '</button>'
+              : '<button class="btn-sleep" onclick="runAction(\'sleep\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">' + t('btn_sleep') + '</button>') +
+            '<button onclick="runAction(\'restart\',\'' + esc(w.container_id) + '\',\'' + esc(w.name) + '\')">' + t('btn_restart') + '</button>' +
+            '<button class="btn-danger" onclick="removeContainer(\'' + esc(w.container_name) + '\',\'' + esc(w.container_id) + '\')">' + t('btn_remove') + '</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    async function fetchDiscover(notify) {
       try {
         const res = await fetch('/api/discover');
-        const list = await res.json();
-        const tbody = document.getElementById('discover-body');
-        if (!list || list.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" class="empty">Không tìm thấy container nào trên Docker Host.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = list.map(c => {
-          const ports = (c.detected_ports && c.detected_ports.length > 0) ? c.detected_ports.join(', ') : '-';
-          const firstPort = (c.detected_ports && c.detected_ports.length > 0) ? c.detected_ports[0] : '80';
-          const stateBadge = c.running
-            ? '<span class="badge badge-active">Running</span>'
-            : '<span class="badge badge-passive">' + esc(c.state) + '</span>';
-          let tag = '';
-          if (c.managed_by_ui) tag = '<span class="badge badge-info">Dashboard</span>';
-          else if (c.managed_by_label) tag = '<span class="badge badge-info">Label</span>';
-
-          return '<tr>' +
-            '<td><strong>' + esc(c.container_name) + '</strong> ' + tag + '</td>' +
-            '<td>' + esc(c.image) + '<span class="sub">' + esc(c.target_ip || 'Không có IP') + '</span></td>' +
-            '<td>' + esc(ports) + '</td>' +
-            '<td>' + stateBadge + '</td>' +
-            '<td><button class="btn-primary" onclick="openAddModal(\'' + esc(c.container_name) + '\',\'' + esc(firstPort) + '\')">' +
-              (c.managed_by_ui ? 'Chỉnh sửa' : '+ Thêm') + '</button></td>' +
-          '</tr>';
-        }).join('');
+        lastDiscover = (await res.json()) || [];
+        renderDiscover();
+        if (notify) showToast(t('toast_refreshed'));
       } catch (err) { console.error(err); }
+    }
+
+    function renderDiscover() {
+      const q = (document.getElementById('discover-search').value || '').trim().toLowerCase();
+      const list = lastDiscover.filter(c =>
+        !q ||
+        (c.container_name || '').toLowerCase().includes(q) ||
+        (c.image || '').toLowerCase().includes(q) ||
+        (c.target_ip || '').toLowerCase().includes(q)
+      );
+
+      const tbody = document.getElementById('discover-table');
+      const cards = document.getElementById('discover-cards');
+
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px;">' + esc(t('discover_empty')) + '</td></tr>';
+        cards.innerHTML = '<div class="empty-box">' + esc(t('discover_empty')) + '</div>';
+        return;
+      }
+
+      tbody.innerHTML = list.map(c => {
+        const ports = (c.detected_ports && c.detected_ports.length > 0)
+          ? '<div class="port-chips">' + c.detected_ports.map(p => '<span class="port-chip">' + esc(p) + '</span>').join('') + '</div>'
+          : '<span class="sub">-</span>';
+        const firstPort = (c.detected_ports && c.detected_ports.length > 0) ? c.detected_ports[0] : '80';
+        const stBadge = c.running
+          ? '<span class="badge badge-active">' + t('status_running') + '</span>'
+          : '<span class="badge badge-passive">' + esc(c.state) + '</span>';
+        const tag = c.managed_by_ui
+          ? ' <span class="badge badge-info">Dashboard</span>'
+          : (c.managed_by_label ? ' <span class="badge badge-info">Label</span>' : '');
+
+        return '<tr>' +
+          '<td><strong>' + esc(c.container_name) + '</strong>' + tag + '</td>' +
+          '<td>' + esc(c.image) + '<span class="sub">' + esc(c.target_ip || t('no_ip')) + '</span></td>' +
+          '<td>' + ports + '</td>' +
+          '<td>' + stBadge + '</td>' +
+          '<td><button class="btn-primary" onclick="openAddModal(\'' + esc(c.container_name) + '\',\'' + esc(firstPort) + '\')">' +
+            (c.managed_by_ui ? t('btn_edit') : t('btn_add')) + '</button></td>' +
+        '</tr>';
+      }).join('');
+
+      cards.innerHTML = list.map(c => {
+        const ports = (c.detected_ports && c.detected_ports.length > 0)
+          ? '<div class="port-chips">' + c.detected_ports.map(p => '<span class="port-chip">' + esc(p) + '</span>').join('') + '</div>'
+          : '-';
+        const firstPort = (c.detected_ports && c.detected_ports.length > 0) ? c.detected_ports[0] : '80';
+        const stBadge = c.running
+          ? '<span class="badge badge-active">' + t('status_running') + '</span>'
+          : '<span class="badge badge-passive">' + esc(c.state) + '</span>';
+        const tag = c.managed_by_ui
+          ? '<span class="badge badge-info">Dashboard</span>'
+          : (c.managed_by_label ? '<span class="badge badge-info">Label</span>' : '');
+
+        return '<div class="item-card">' +
+          '<div class="item-head">' +
+            '<div class="item-title">' + esc(c.container_name) + ' ' + tag + '</div>' +
+            stBadge +
+          '</div>' +
+          '<div class="item-meta">' +
+            '<div class="meta-cell full"><div class="meta-k">Image</div><div class="meta-v">' + esc(c.image) + '</div></div>' +
+            '<div class="meta-cell"><div class="meta-k">IP</div><div class="meta-v">' + esc(c.target_ip || t('no_ip')) + '</div></div>' +
+            '<div class="meta-cell"><div class="meta-k">' + t('col_ports') + '</div><div class="meta-v">' + ports + '</div></div>' +
+          '</div>' +
+          '<div class="item-actions">' +
+            '<button class="btn-primary" onclick="openAddModal(\'' + esc(c.container_name) + '\',\'' + esc(firstPort) + '\')">' +
+              (c.managed_by_ui ? t('btn_edit') : t('btn_add')) + '</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    function renderSettingsBadges() {
+      if (!lastSettings) return;
+      const tsB = document.getElementById('ts-key-badge');
+      tsB.textContent = lastSettings.has_ts_authkey ? t('status_saved') : t('status_unset');
+      tsB.className = 'badge ' + (lastSettings.has_ts_authkey ? 'badge-active' : 'badge-muted');
+
+      const cfB = document.getElementById('cf-token-badge');
+      cfB.textContent = lastSettings.has_cf_api_token ? t('status_saved') : t('status_unset');
+      cfB.className = 'badge ' + (lastSettings.has_cf_api_token ? 'badge-active' : 'badge-muted');
     }
 
     async function fetchSettings() {
       try {
         const res = await fetch('/api/settings');
-        const s = await res.json();
-        document.getElementById('ts-key-badge').textContent = s.has_ts_authkey ? 'Đã lưu' : 'Chưa đặt';
-        document.getElementById('cf-token-badge').textContent = s.has_cf_api_token ? 'Đã lưu' : 'Chưa đặt';
-        document.getElementById('set-cf-enabled').checked = !!s.cf_enabled;
-        document.getElementById('set-cf-account').value = s.cf_account_id || '';
-        document.getElementById('set-cf-tunnel').value = s.cf_tunnel_id || '';
-        document.getElementById('set-cf-zone').value = s.cf_zone_id || '';
-        document.getElementById('set-cf-policy').value = s.cf_default_policy_id || '';
+        lastSettings = await res.json();
+        renderSettingsBadges();
+        document.getElementById('set-cf-enabled').checked = !!lastSettings.cf_enabled;
+        document.getElementById('set-cf-account').value = lastSettings.cf_account_id || '';
+        document.getElementById('set-cf-tunnel').value = lastSettings.cf_tunnel_id || '';
+        document.getElementById('set-cf-zone').value = lastSettings.cf_zone_id || '';
+        document.getElementById('set-cf-policy').value = lastSettings.cf_default_policy_id || '';
         document.getElementById('set-ts-key').value = '';
         document.getElementById('set-cf-token').value = '';
       } catch (err) { console.error(err); }
@@ -476,14 +1046,15 @@
           method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error(await res.text());
-        showToast('Đã lưu cài đặt thành công (áp dụng ngay lập tức)');
+        showToast(t('toast_settings_saved'));
         await fetchSettings();
         await fetchStatus();
       } catch (err) {
-        showToast('Lỗi lưu cài đặt: ' + err.message);
+        showToast(t('toast_err') + err.message);
       }
     }
 
+    setLang(currentLang);
     fetchStatus();
     setInterval(fetchStatus, 3000);
   </script>
