@@ -18,7 +18,7 @@ func TestStoreEncryptionAndPersistenceAfterReboot(t *testing.T) {
 	}
 
 	if err := st.UpdateSettings(Settings{
-		TSAuthKey:   "tskey-auth-ui-123",
+		TSAuthKey:   "dummy-ts-key-auth-ui-123",
 		CFEnabled:   true,
 		CFAPIToken:  "cf-secret-token-xyz",
 		CFAccountID: "acc-1",
@@ -42,7 +42,7 @@ func TestStoreEncryptionAndPersistenceAfterReboot(t *testing.T) {
 		t.Fatalf("không đọc được config.json: %v", err)
 	}
 	raw := string(rawBytes)
-	if strings.Contains(raw, "tskey-auth-ui-123") || strings.Contains(raw, "cf-secret-token-xyz") {
+	if strings.Contains(raw, "dummy-ts-key-auth-ui-123") || strings.Contains(raw, "cf-secret-token-xyz") {
 		t.Fatalf("LỖI BẢO MẬT: phát hiện token plaintext trong config.json!")
 	}
 	if !strings.Contains(raw, encPrefix) {
@@ -55,7 +55,7 @@ func TestStoreEncryptionAndPersistenceAfterReboot(t *testing.T) {
 		t.Fatalf("reload store thất bại: %v", err)
 	}
 	gotSet := reloaded.GetSettings()
-	if gotSet.TSAuthKey != "tskey-auth-ui-123" || !gotSet.CFEnabled || gotSet.CFAPIToken != "cf-secret-token-xyz" {
+	if gotSet.TSAuthKey != "dummy-ts-key-auth-ui-123" || !gotSet.CFEnabled || gotSet.CFAPIToken != "cf-secret-token-xyz" {
 		t.Fatalf("settings sau reboot không khớp: %+v", gotSet)
 	}
 	cfg, ok := reloaded.LookupProxyConfig("my-nginx")
