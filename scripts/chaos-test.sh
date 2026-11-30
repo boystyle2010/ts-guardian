@@ -355,4 +355,4 @@ curl -sf "http://127.0.0.1:${REBOOT_PORT}/api/status" | jq -e '
 
 log_ok "Sau mất điện & khởi động lại: HA ổn định (${REBOOT_ACTIVE}), Token còn nguyên, cả 2 container (Label + UI) tự khôi phục đúng IP!"
 
-echo -e "\n🎉 TOÀN BỘ 10/10 KỊCH BẢN CHAOS TEST ĐÃ VƯỢT QUA THÀNH CÔNG!"
+echo -e "\n🎉 TOÀN BỘ 11/11 KỊCH BẢN CHAOS TEST ĐÃ VƯỢT QUA THÀNH CÔNG!"
