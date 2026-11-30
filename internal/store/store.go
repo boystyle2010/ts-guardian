@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -46,6 +47,7 @@ type configFile struct {
 type Store struct {
 	mu          sync.RWMutex
 	path        string
+	masterKey   string
 	envDefaults Settings
 	data        configFile
 }
@@ -54,8 +56,13 @@ func New(stateDir string, envDefaults Settings) (*Store, error) {
 	if err := os.MkdirAll(stateDir, 0700); err != nil {
 		return nil, err
 	}
+	masterKey, err := loadMasterKey(stateDir)
+	if err != nil {
+		return nil, fmt.Errorf("không thể nạp khóa mã hóa: %w", err)
+	}
 	s := &Store{
 		path:        filepath.Join(stateDir, "config.json"),
+		masterKey:   masterKey,
 		envDefaults: envDefaults,
 		data: configFile{
 			Settings:   envDefaults,
@@ -68,7 +75,7 @@ func New(stateDir string, envDefaults Settings) (*Store, error) {
 	return s, nil
 }
 
-// Reload đọc lại config.json từ đĩa (gọi khi khởi động hoặc khi node vừa lên ACTIVE)
+// Reload đọc lại và giải mã config.json từ đĩa (gọi khi khởi động hoặc khi node vừa lên ACTIVE)
 func (s *Store) Reload() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -92,6 +99,15 @@ func (s *Store) Reload() error {
 	if parsed.Containers == nil {
 		parsed.Containers = make(map[string]ManagedContainer)
 	}
+
+	// Giải mã các token nhạy cảm
+	if parsed.Settings.TSAuthKey, err = decryptString(s.masterKey, parsed.Settings.TSAuthKey); err != nil {
+		return fmt.Errorf("lỗi giải mã ts_authkey: %w", err)
+	}
+	if parsed.Settings.CFAPIToken, err = decryptString(s.masterKey, parsed.Settings.CFAPIToken); err != nil {
+		return fmt.Errorf("lỗi giải mã cf_api_token: %w", err)
+	}
+
 	// Fallback sang biến môi trường nếu người dùng chưa ghi đè trong config.json
 	if parsed.Settings.TSAuthKey == "" {
 		parsed.Settings.TSAuthKey = s.envDefaults.TSAuthKey
@@ -125,7 +141,6 @@ func (s *Store) UpdateSettings(next Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Giữ lại token cũ nếu giao diện gửi chuỗi rỗng (không thay đổi token)
 	if strings.TrimSpace(next.TSAuthKey) == "" {
 		next.TSAuthKey = s.data.Settings.TSAuthKey
 	}
@@ -177,7 +192,6 @@ func (s *Store) ListContainers() []ManagedContainer {
 	return res
 }
 
-// LookupProxyConfig chuyển ManagedContainer thành ProxyConfig cho Docker Watcher
 func (s *Store) LookupProxyConfig(containerName string) (docker.ProxyConfig, bool) {
 	s.mu.RLock()
 	mc, ok := s.data.Containers[strings.TrimPrefix(containerName, "/")]
@@ -209,9 +223,22 @@ func (s *Store) LookupProxyConfig(containerName string) (docker.ProxyConfig, boo
 	}, true
 }
 
-// saveLocked ghi file nguyên tử qua file tạm + rename để chống hỏng file khi mất điện
+// saveLocked mã hóa token trên bản sao rồi ghi file nguyên tử (0600) để chống hỏng file khi mất điện
 func (s *Store) saveLocked() error {
-	raw, err := json.MarshalIndent(s.data, "", "  ")
+	diskData := configFile{
+		Settings:   s.data.Settings,
+		Containers: s.data.Containers,
+	}
+
+	var err error
+	if diskData.Settings.TSAuthKey, err = encryptString(s.masterKey, diskData.Settings.TSAuthKey); err != nil {
+		return fmt.Errorf("lỗi mã hóa ts_authkey: %w", err)
+	}
+	if diskData.Settings.CFAPIToken, err = encryptString(s.masterKey, diskData.Settings.CFAPIToken); err != nil {
+		return fmt.Errorf("lỗi mã hóa cf_api_token: %w", err)
+	}
+
+	raw, err := json.MarshalIndent(diskData, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -220,6 +247,11 @@ func (s *Store) saveLocked() error {
 		return err
 	}
 	tmpName := tmp.Name()
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return err
+	}
 	if _, err := tmp.Write(raw); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(tmpName)
