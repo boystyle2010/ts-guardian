@@ -19,6 +19,7 @@ services:
       - CF_TUNNEL_ID=${CF_TUNNEL_ID:-}
       - CF_ZONE_ID=${CF_ZONE_ID:-}
       - CF_DEFAULT_POLICY_ID=${CF_DEFAULT_POLICY_ID:-}
+      - TSG_MASTER_KEY=${TSG_MASTER_KEY:-}
     ports:
       - target: 8081
         published: "8081"
@@ -43,6 +44,9 @@ services:
         - container: CF_API_TOKEN
           description:
             en_us: Optional Cloudflare API Token for Tunnel/DNS/Access sync
+        - container: TSG_MASTER_KEY
+          description:
+            en_us: Master passphrase to encrypt tokens in config.json (must match on both HA nodes)
       ports:
         - container: "8081"
           description:
@@ -73,6 +77,7 @@ services:
       - CF_TUNNEL_ID=${CF_TUNNEL_ID:-}
       - CF_ZONE_ID=${CF_ZONE_ID:-}
       - CF_DEFAULT_POLICY_ID=${CF_DEFAULT_POLICY_ID:-}
+      - TSG_MASTER_KEY=${TSG_MASTER_KEY:-}
     ports:
       - target: 8081
         published: "8082"
