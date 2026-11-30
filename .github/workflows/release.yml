@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Nhập phiên bản muốn phát hành (VD: v1.0.0 hoặc 1.0.0). Để trống nếu chỉ chạy Test.'
-        required: false
-        default: ''
+        description: "Số phiên bản muốn phát hành (VD: v1.0.0)"
+        required: true
         type: string
 
 permissions:
   contents: write
   packages: write
+  models: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -32,96 +32,169 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Prepare Changelog & Signed Commit (GitHub API)
-        id: version
+      - name: Generate AI Changelog & Signed Commit (GitHub API)
+        id: changelog
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RAW_VER: ${{ inputs.version }}
+          NEW_TAG: ${{ inputs.version }}
         run: |
           set -e
 
-          # Chuẩn hóa tên tag (VD: 1.0.0 -> v1.0.0)
-          CLEAN_VER=$(echo "$RAW_VER" | tr -d '[:space:]"')
-          if [[ "$CLEAN_VER" == v* ]]; then
-            NEW_TAG="$CLEAN_VER"
-          else
-            NEW_TAG="v${CLEAN_VER}"
-          fi
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys, urllib.request
 
-          # Tránh phát hành trùng tag đã tồn tại
-          if git rev-parse "$NEW_TAG" >/dev/null 2>&1; then
-            echo "Error: Version ${NEW_TAG} already exists!"
-            exit 1
-          fi
+          tag = os.environ["NEW_TAG"].strip()
+          token = os.environ["GH_TOKEN"]
+          today = subprocess.check_output(["date", "-u", "+%Y-%m-%d"], text=True).strip()
+          path = "CHANGELOG.md"
 
-          echo "new_tag=${NEW_TAG}" >> "$GITHUB_OUTPUT"
+          def sh(cmd):
+              return subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL).strip()
 
-          # Nếu CHANGELOG.md đã có sẵn mục ## vX.Y.Z do bạn tự viết -> đọc trực tiếp
-          if [ -f CHANGELOG.md ] && grep -Eq "^## ${NEW_TAG}($|[^0-9A-Za-z._-])" CHANGELOG.md; then
-            echo "Tìm thấy mục ${NEW_TAG} có sẵn trong CHANGELOG.md, tiến hành trích xuất..."
-            awk -v tag="## ${NEW_TAG}" '
-              $0 ~ "^" tag "($|[^0-9A-Za-z._-])" { found=1; next }
-              found && /^## / { exit }
-              found { print }
-            ' CHANGELOG.md > /tmp/release_notes.md
+          if os.path.exists(path):
+              with open(path, "r", encoding="utf-8") as f:
+                  content = f.read()
+          else:
+              content = "# Changelog\n\n"
 
-            COMMIT_SHA=$(git rev-parse HEAD)
-          else
-            # Tự gom commit từ tag trước đến hiện tại để cập nhật CHANGELOG.md
-            LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-            DATE=$(date +'%Y-%m-%d')
-            if [ -z "$LAST_TAG" ]; then
-              COMMITS=$(git log --pretty=format:"- %s (%h)" --no-merges)
-            else
-              COMMITS=$(git log "${LAST_TAG}..HEAD" --pretty=format:"- %s (%h)" --no-merges)
-            fi
+          # Nếu phiên bản đã có trong CHANGELOG.md -> trích xuất dùng lại, không commit trùng
+          existing = re.search(rf"^## \[{re.escape(tag)}\].*?\n(.*?)(?=^## \[|\Z)", content, re.M | re.S)
+          if existing:
+              with open("release_body.md", "w", encoding="utf-8") as f:
+                  f.write(existing.group(1).strip() + "\n")
+              with open("need_commit.flag", "w") as f:
+                  f.write("false")
+              sys.exit(0)
 
-            if [ -z "$COMMITS" ]; then
-              COMMITS="- Release ${NEW_TAG}"
-            fi
+          # Lấy tag gần nhất để so sánh diff
+          try:
+              prev_tag = sh(["git", "describe", "--tags", "--abbrev=0"])
+              rev_range = f"{prev_tag}..HEAD"
+          except Exception:
+              prev_tag = ""
+              rev_range = "HEAD"
 
-            printf '%s\n' "$COMMITS" > /tmp/release_notes.md
+          commits = sh(["git", "log", rev_range, "--no-merges", "--pretty=format:- %s"]) if prev_tag else sh(["git", "log", "-n", "25", "--no-merges", "--pretty=format:- %s"])
+          changed_files = sh(["git", "diff", "--name-only", prev_tag, "HEAD"]).splitlines() if prev_tag else []
+          diff_stat = sh(["git", "diff", "--stat", prev_tag, "HEAD", "--", ".", ":!go.sum", ":!CHANGELOG.md"]) if prev_tag else ""
+          diff_text = sh(["git", "diff", "-U1", prev_tag, "HEAD", "--", ".", ":!go.sum", ":!CHANGELOG.md"]) if prev_tag else ""
+          diff_text = diff_text[:12000]  # Giới hạn dung lượng gửi lên model
 
-            {
-              echo "## ${NEW_TAG} (${DATE})"
-              echo ""
-              cat /tmp/release_notes.md
-              echo ""
-              [ -f CHANGELOG.md ] && cat CHANGELOG.md
-            } > /tmp/CHANGELOG.tmp && mv /tmp/CHANGELOG.tmp CHANGELOG.md
+          def generate_ai_notes():
+              prompt = (
+                  "Bạn là kỹ sư phát hành cho dự án TS-Guardian (Go Docker HA proxy cho Tailscale & Cloudflare trên CasaOS).\n"
+                  "Dựa vào diff mã nguồn và danh sách thay đổi dưới đây, hãy viết Release Notes gọn gàng, chuyên nghiệp bằng tiếng Việt.\n"
+                  "Quy tắc bắt buộc:\n"
+                  "- CHỈ dùng các nhóm có thay đổi thật sự trong: `### ✨ Tính năng mới`, `### 🔒 Bảo mật`, `### 🐛 Sửa lỗi`, `### ⚙️ Cải tiến`.\n"
+                  "- KHÔNG liệt kê tên file kiểu 'Update file.go', KHÔNG ghi mã commit hash, KHÔNG thêm tiêu đề phiên bản ở đầu.\n"
+                  "- Mỗi gạch đầu dòng ngắn gọn (1 câu), mô tả rõ giá trị mang lại cho người dùng.\n\n"
+                  f"Tóm tắt file thay đổi:\n{diff_stat}\n\n"
+                  f"Commit gần đây:\n{commits}\n\n"
+                  f"Chi tiết diff:\n{diff_text}"
+              )
+              payload = json.dumps({
+                  "model": "openai/gpt-4o-mini",
+                  "temperature": 0.2,
+                  "messages": [
+                      {"role": "system", "content": "Viết Release Notes ngắn gọn, chuẩn Markdown Keep-a-Changelog."},
+                      {"role": "user", "content": prompt}
+                  ]
+              }).encode("utf-8")
 
-            # Commit CHANGELOG.md qua GitHub Contents API để GitHub tự ký (Verified)
-            base64 -w 0 CHANGELOG.md > /tmp/changelog.b64
-            FILE_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/contents/CHANGELOG.md" --jq .sha 2>/dev/null || echo "")
+              req = urllib.request.Request(
+                  "https://models.github.ai/inference/chat/completions",
+                  data=payload,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/json",
+                      "Accept": "application/vnd.github+json"
+                  },
+                  method="POST"
+              )
+              with urllib.request.urlopen(req, timeout=45) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+                  return data["choices"][0]["message"]["content"].strip()
+
+          def fallback_notes():
+              groups = {
+                  "Giao diện Web Dashboard": [],
+                  "Lưu trữ & Bảo mật": [],
+                  "HA, Supervisor & Worker": [],
+                  "Docker & CasaOS": [],
+                  "CI/CD & Kiểm thử": [],
+                  "Khác": []
+              }
+              for f in changed_files:
+                  if f == "CHANGELOG.md":
+                      continue
+                  if "dashboard" in f:
+                      groups["Giao diện Web Dashboard"].append(f)
+                  elif "store" in f or "crypto" in f:
+                      groups["Lưu trữ & Bảo mật"].append(f)
+                  elif "supervisor" in f or "ha" in f or "docker" in f:
+                      groups["HA, Supervisor & Worker"].append(f)
+                  elif "Dockerfile" in f or "compose" in f:
+                      groups["Docker & CasaOS"].append(f)
+                  elif ".github" in f or "chaos-test" in f or "_test.go" in f:
+                      groups["CI/CD & Kiểm thử"].append(f)
+                  else:
+                      groups["Khác"].append(f)
+
+              lines = ["### ⚙️ Cải tiến & Cập nhật"]
+              for area, files in groups.items():
+                  if files:
+                      lines.append(f"- **{area}**: Cập nhật {len(files)} thành phần (`{', '.join(os.path.basename(x) for x in files[:3])}`).")
+              return "\n".join(lines) if len(lines) > 1 else "### ⚙️ Cải tiến\n- Cập nhật ổn định hệ thống và tối ưu hiệu năng."
+
+          try:
+              notes = generate_ai_notes()
+              if not notes:
+                  raise ValueError("Empty AI response")
+              print("[Changelog] Đã tạo Release Notes tự động bằng GitHub Models.")
+          except Exception as e:
+              print(f"[Changelog] Không gọi được GitHub Models ({e}), chuyển sang chế độ gom nhóm tự động.")
+              notes = fallback_notes()
+
+          with open("release_body.md", "w", encoding="utf-8") as f:
+              f.write(notes + "\n")
+
+          new_section = f"## [{tag}] - {today}\n\n{notes}\n\n"
+          if re.search(r"^## \[", content, re.M):
+              updated = re.sub(r"(^## \[)", new_section + r"\1", content, count=1, flags=re.M)
+          else:
+              updated = f"# Changelog\n\n{new_section}"
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(updated)
+          with open("need_commit.flag", "w") as f:
+              f.write("true")
+          PY
+
+          if [ "$(cat need_commit.flag)" = "true" ]; then
+            B64_CONTENT=$(base64 -w 0 CHANGELOG.md)
+            FILE_SHA=$(gh api "repos/${{ github.repository }}/contents/CHANGELOG.md" --jq .sha 2>/dev/null || echo "")
 
             if [ -n "$FILE_SHA" ]; then
-              COMMIT_SHA=$(jq -n \
-                --arg message "chore(release): ${NEW_TAG} [skip ci]" \
-                --rawfile content /tmp/changelog.b64 \
-                --arg branch "main" \
-                --arg sha "$FILE_SHA" \
-                '{message: $message, content: $content, branch: $branch, sha: $sha}' \
-                | gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/CHANGELOG.md" --input - --jq .commit.sha)
+              COMMIT_SHA=$(gh api --method PUT "repos/${{ github.repository }}/contents/CHANGELOG.md" \
+                -f message="chore(release): update CHANGELOG.md for ${NEW_TAG} [skip ci]" \
+                -f content="$B64_CONTENT" \
+                -f sha="$FILE_SHA" \
+                -f branch="main" \
+                --jq .commit.sha)
             else
-              COMMIT_SHA=$(jq -n \
-                --arg message "chore(release): ${NEW_TAG} [skip ci]" \
-                --rawfile content /tmp/changelog.b64 \
-                --arg branch "main" \
-                '{message: $message, content: $content, branch: $branch}' \
-                | gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/CHANGELOG.md" --input - --jq .commit.sha)
+              COMMIT_SHA=$(gh api --method PUT "repos/${{ github.repository }}/contents/CHANGELOG.md" \
+                -f message="chore(release): create CHANGELOG.md for ${NEW_TAG} [skip ci]" \
+                -f content="$B64_CONTENT" \
+                -f branch="main" \
+                --jq .commit.sha)
             fi
 
-            # Đồng bộ lại mã nguồn về đúng commit vừa được ký
             git fetch origin main
             git checkout -f "$COMMIT_SHA"
+            echo "commit_sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "commit_sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
           fi
-
-          # Đảm bảo nội dung Release không bị rỗng
-          if [ ! -s /tmp/release_notes.md ]; then
-            echo "Release ${NEW_TAG}" > /tmp/release_notes.md
-          fi
-
-          echo "commit_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@v4
