@@ -230,6 +230,6 @@ jobs:
             --arg tag "$NEW_TAG" \
             --arg target "$COMMIT_SHA" \
             --arg name "Release ${NEW_TAG}" \
-            --rawfile body /tmp/release_notes.md \
+            --rawfile body release_body.md \
             '{tag_name: $tag, target_commitish: $target, name: $name, body: $body, draft: false, prerelease: false}' \
             | gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" --input -
