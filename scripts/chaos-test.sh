@@ -55,6 +55,13 @@ get_active_node() {
 }
 
 cleanup() {
+  local exit_code=$?
+  if [ "$exit_code" -ne 0 ]; then
+    echo -e "\n=== LOGS: tsg-chaos-1 ==="
+    docker logs --tail 80 tsg-chaos-1 2>&1 || true
+    echo -e "\n=== LOGS: tsg-chaos-2 ==="
+    docker logs --tail 80 tsg-chaos-2 2>&1 || true
+  fi
   echo -e "\n[Cleanup] Dọn dẹp môi trường chaos test..."
   docker rm -f tsg-chaos-1 tsg-chaos-2 app-normal app-sleeper app-other-shard app-discovered >/dev/null 2>&1 || true
   for i in $(seq 1 15); do
@@ -205,7 +212,7 @@ NORMAL_ID=$(docker inspect -f '{{.Id}}' app-normal)
 BEFORE_RESTARTS=$(curl -sf "http://127.0.0.1:${ACTIVE_PORT}/api/status" | jq -r ".workers[] | select(.name==\"app-normal\") | .restarts")
 
 # Giết cưỡng bức toàn bộ tiến trình worker con (nếu đang chạy) + gửi lệnh restart
-docker exec "$ACTIVE_NODE" sh -c 'pkill -9 -f "mode=worker" || true'
+docker exec "$ACTIVE_NODE" sh -c 'pkill -9 -f "[m]ode=worker" || true' || true
 curl -sf -X POST "http://127.0.0.1:${ACTIVE_PORT}/api/action?action=restart&id=${NORMAL_ID}" >/dev/null
 
 sleep 1
