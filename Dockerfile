@@ -3,16 +3,15 @@ FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
 
 WORKDIR /src
 
-# Tải dependencies trước để tận dụng Docker layer cache
-COPY go.mod go.sum ./
-RUN go mod download
-
 COPY . .
 
 ARG TARGETOS=linux
 ARG TARGETARCH
 
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go mod tidy && \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w" -o /out/ts-guardian ./cmd/ts-guardian
 
 # Stage 2: Runtime gọn nhẹ (đóng gói đúng kiến trúc đích)
