@@ -89,6 +89,7 @@ start_guardian() {
     -e "NODE_ID=${name}" \
     -e "INSTANCE_ID=${INSTANCE}" \
     -e "STATE_DIR=/data/state" \
+    -e "TSG_MASTER_KEY=chaos-test-master-key-argon2id" \
     -e "HA_TTL=3s" \
     -e "HA_RENEW_INTERVAL=1s" \
     -e "DASHBOARD_ADDR=:8081" \
@@ -326,6 +327,14 @@ curl -sf -X POST "http://127.0.0.1:${ACTIVE_PORT}/api/containers" \
 wait_until 10 "Active nhận đủ 2 worker (app-normal + app-discovered)" bash -c \
   "[ \$(curl -sf http://127.0.0.1:${ACTIVE_PORT}/api/status | jq '.workers | length') -eq 2 ]"
 log_ok "Đã lưu Token và kích hoạt 'app-discovered' trực tiếp từ Dashboard API"
+
+# 4.5. Xác minh config.json trên ổ đĩa đã mã hóa bằng Argon2id + AES-256-GCM (không lộ plaintext)
+if docker exec "$ACTIVE_NODE" grep -q "tskey-auth-chaos-persisted" /data/state/config.json; then
+  log_fail "LỖI BẢO MẬT: config.json vẫn chứa TS_AUTHKEY dạng plaintext!"
+fi
+docker exec "$ACTIVE_NODE" grep -q "enc:v1:" /data/state/config.json \
+  || log_fail "config.json không có chữ ký mã hóa enc:v1:"
+log_ok "Token trong /data/state/config.json đã được mã hóa an toàn (enc:v1:, không lộ plaintext)"
 
 # 5. MÔ PHỎNG MẤT ĐIỆN ĐỘT NGỘT: giết cưỡng bức TẤT CẢ container cùng lúc (không graceful shutdown)
 docker kill -s SIGKILL tsg-chaos-1 tsg-chaos-2 app-normal app-discovered >/dev/null
